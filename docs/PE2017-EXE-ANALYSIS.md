@@ -107,3 +107,15 @@ The PE resource tree contains a Windows VERSIONINFO resource and an application 
 - LegalCopyright: `Copyright (C) 2016 Konami Digital Entertainment Co., Ltd.`
 - Manifest declares `processorArchitecture="X86"`, `asInvoker`, and DPI awareness.
 This strengthens the identification of the supplied sample as the PES 2017 PC executable; the generic version field `1.0.0.0` does not identify a particular patch/update revision.
+
+
+## Entry-point bootstrap disassembly
+GNU objdump disassembly of the entry-point stub at VA `0x047D6000` shows a 34-byte wrapper that calls:
+- `0x047D5000` in `.reloc`
+- `0x039105A0` in the high-entropy executable `.trace` section
+- `0x047D4020` in `.data1`
+- `0x038E6C30` in `.trace`
+
+The first routine at `0x047D5000` pushes arguments matching the Win32 `VirtualAlloc` signature: size `0xFA00`, allocation type `0x3000` (MEM_RESERVE | MEM_COMMIT), and protection `0x40` (PAGE_EXECUTE_READWRITE), then calls the IAT slot identified as `kernel32.dll!VirtualAlloc`. It subsequently walks a table around VA `0x04696597` and writes pointers based on the allocated base plus per-entry offsets.
+
+This is direct evidence of a runtime bootstrap that allocates executable memory and performs pointer fixups. Combined with the high-entropy executable `.trace` section and calls into it, it strongly suggests runtime code preparation/unpacking or a protected execution layer. It does not, by itself, identify a specific commercial protector or prove that all game code is packed.
