@@ -1,5 +1,9 @@
 name: Android ARM64 CI
 
+concurrency:
+  group: pes2017-native-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [ main ]
