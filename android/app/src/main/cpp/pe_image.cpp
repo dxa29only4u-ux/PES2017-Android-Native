@@ -13,19 +13,19 @@ bool range_fits(std::size_t offset, std::size_t length, std::size_t total) {
 
 std::uint16_t read_u16(std::span<const std::uint8_t> bytes, std::size_t offset) {
     return static_cast<std::uint16_t>(bytes[offset]) |
-           static_cast<std::uint16_t>(static_cast<std::uint16_t>(bytes[offset + 1]) << 8U);
+           static_cast<std::uint16_t>(static_cast<std::uint16_t>(bytes[offset + 1U]) << 8U);
 }
 
 std::uint32_t read_u32(std::span<const std::uint8_t> bytes, std::size_t offset) {
     return static_cast<std::uint32_t>(bytes[offset]) |
-           (static_cast<std::uint32_t>(bytes[offset + 1]) << 8U) |
-           (static_cast<std::uint32_t>(bytes[offset + 2]) << 16U) |
-           (static_cast<std::uint32_t>(bytes[offset + 3]) << 24U);
+           (static_cast<std::uint32_t>(bytes[offset + 1U]) << 8U) |
+           (static_cast<std::uint32_t>(bytes[offset + 2U]) << 16U) |
+           (static_cast<std::uint32_t>(bytes[offset + 3U]) << 24U);
 }
 
 std::uint64_t read_u64(std::span<const std::uint8_t> bytes, std::size_t offset) {
     return static_cast<std::uint64_t>(read_u32(bytes, offset)) |
-           (static_cast<std::uint64_t>(read_u32(bytes, offset + 4)) << 32U);
+           (static_cast<std::uint64_t>(read_u32(bytes, offset + 4U)) << 32U);
 }
 
 ParseResult failure(Error error, std::string detail) {
@@ -33,6 +33,185 @@ ParseResult failure(Error error, std::string detail) {
     result.error = error;
     result.detail = std::move(detail);
     return result;
+}
+
+std::optional<std::size_t> rva_to_offset(
+    std::span<const std::uint8_t> file,
+    const ImageInfo& image,
+    std::uint32_t size_of_headers,
+    std::uint32_t rva,
+    std::size_t required_size) {
+    if (rva < size_of_headers && range_fits(rva, required_size, file.size())) {
+        return static_cast<std::size_t>(rva);
+    }
+    for (const Section& section : image.sections) {
+        if (rva < section.virtual_address) {
+            continue;
+        }
+        const std::uint64_t delta =
+            static_cast<std::uint64_t>(rva) - section.virtual_address;
+        if (delta <= section.raw_size &&
+            required_size <= static_cast<std::size_t>(section.raw_size - delta)) {
+            const std::size_t offset =
+                static_cast<std::size_t>(section.raw_offset) + static_cast<std::size_t>(delta);
+            if (range_fits(offset, required_size, file.size())) {
+                return offset;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+bool read_rva_string(
+    std::span<const std::uint8_t> file,
+    const ImageInfo& image,
+    std::uint32_t size_of_headers,
+    std::uint32_t rva,
+    std::string& output) {
+    constexpr std::size_t kMaximumStringLength = 4096U;
+    output.clear();
+    for (std::size_t i = 0; i < kMaximumStringLength; ++i) {
+        const std::uint64_t current = static_cast<std::uint64_t>(rva) + i;
+        if (current > std::numeric_limits<std::uint32_t>::max()) {
+            return false;
+        }
+        const auto offset = rva_to_offset(
+            file, image, size_of_headers, static_cast<std::uint32_t>(current), 1U);
+        if (!offset.has_value()) {
+            return false;
+        }
+        const std::uint8_t value = file[*offset];
+        if (value == 0U) {
+            return true;
+        }
+        output.push_back(static_cast<char>(value));
+    }
+    return false;
+}
+
+bool read_imports(
+    std::span<const std::uint8_t> file,
+    ImageInfo& image,
+    std::uint32_t size_of_headers,
+    std::uint32_t import_rva,
+    std::uint32_t import_size,
+    ParseResult& error_result) {
+    constexpr std::size_t kImportDescriptorSize = 20U;
+    if (import_rva == 0U && import_size == 0U) {
+        return true;
+    }
+    if (import_rva == 0U || import_size < kImportDescriptorSize) {
+        error_result = failure(Error::invalid_import_directory,
+                               "Import directory has an invalid RVA or size");
+        return false;
+    }
+
+    const std::size_t descriptor_count = import_size / kImportDescriptorSize;
+    bool found_terminator = false;
+    for (std::size_t i = 0; i < descriptor_count; ++i) {
+        const std::uint64_t descriptor_rva =
+            static_cast<std::uint64_t>(import_rva) + i * kImportDescriptorSize;
+        if (descriptor_rva > std::numeric_limits<std::uint32_t>::max()) {
+            break;
+        }
+        const auto descriptor_offset = rva_to_offset(
+            file, image, size_of_headers, static_cast<std::uint32_t>(descriptor_rva),
+            kImportDescriptorSize);
+        if (!descriptor_offset.has_value()) {
+            error_result = failure(Error::invalid_import_descriptor,
+                                   "Import descriptor is outside mapped file data");
+            return false;
+        }
+
+        const std::size_t offset = *descriptor_offset;
+        const std::uint32_t original_thunk = read_u32(file, offset);
+        const std::uint32_t timestamp = read_u32(file, offset + 4U);
+        const std::uint32_t forwarder_chain = read_u32(file, offset + 8U);
+        const std::uint32_t name_rva = read_u32(file, offset + 12U);
+        const std::uint32_t first_thunk = read_u32(file, offset + 16U);
+        if (original_thunk == 0U && timestamp == 0U && forwarder_chain == 0U &&
+            name_rva == 0U && first_thunk == 0U) {
+            found_terminator = true;
+            break;
+        }
+        if (name_rva == 0U || (original_thunk == 0U && first_thunk == 0U)) {
+            error_result = failure(Error::invalid_import_descriptor,
+                                   "Import descriptor is missing a required RVA");
+            return false;
+        }
+
+        ImportModule module;
+        if (!read_rva_string(file, image, size_of_headers, name_rva, module.name)) {
+            error_result = failure(Error::invalid_import_name,
+                                   "Import module name is invalid or unterminated");
+            return false;
+        }
+
+        const std::uint32_t thunk_rva =
+            original_thunk != 0U ? original_thunk : first_thunk;
+        const std::size_t thunk_width = image.pe32_plus ? 8U : 4U;
+        const std::size_t maximum_thunks = file.size() / thunk_width;
+        bool thunk_terminator = false;
+        for (std::size_t thunk_index = 0; thunk_index < maximum_thunks; ++thunk_index) {
+            const std::uint64_t current_rva =
+                static_cast<std::uint64_t>(thunk_rva) + thunk_index * thunk_width;
+            if (current_rva > std::numeric_limits<std::uint32_t>::max()) {
+                break;
+            }
+            const auto thunk_offset = rva_to_offset(
+                file, image, size_of_headers, static_cast<std::uint32_t>(current_rva),
+                thunk_width);
+            if (!thunk_offset.has_value()) {
+                break;
+            }
+
+            const std::uint64_t value = image.pe32_plus
+                ? read_u64(file, *thunk_offset)
+                : read_u32(file, *thunk_offset);
+            if (value == 0U) {
+                thunk_terminator = true;
+                break;
+            }
+
+            const std::uint64_t ordinal_flag =
+                image.pe32_plus ? (1ULL << 63U) : (1ULL << 31U);
+            ImportSymbol symbol;
+            if ((value & ordinal_flag) != 0U) {
+                symbol.ordinal = static_cast<std::uint16_t>(value & 0xFFFFU);
+            } else {
+                if (value > std::numeric_limits<std::uint32_t>::max()) {
+                    error_result = failure(Error::invalid_import_name,
+                                           "Import-by-name RVA exceeds PE address range");
+                    return false;
+                }
+                const std::uint32_t import_name_rva = static_cast<std::uint32_t>(value);
+                const auto hint_offset = rva_to_offset(
+                    file, image, size_of_headers, import_name_rva, 2U);
+                if (!hint_offset.has_value() ||
+                    import_name_rva > std::numeric_limits<std::uint32_t>::max() - 2U ||
+                    !read_rva_string(file, image, size_of_headers,
+                                     import_name_rva + 2U, symbol.name)) {
+                    error_result = failure(Error::invalid_import_name,
+                                           "Import-by-name record is invalid or unterminated");
+                    return false;
+                }
+            }
+            module.symbols.push_back(std::move(symbol));
+        }
+        if (!thunk_terminator) {
+            error_result = failure(Error::invalid_import_thunk_table,
+                                   "Import thunk table is invalid or unterminated");
+            return false;
+        }
+        image.imports.push_back(std::move(module));
+    }
+
+    if (!found_terminator) {
+        error_result = failure(Error::invalid_import_directory,
+                               "Import descriptor table has no null terminator");
+        return false;
+    }
+    return true;
 }
 
 }  // namespace
@@ -87,6 +266,7 @@ ParseResult parse(std::span<const std::uint8_t> file) {
                                  : read_u32(file, optional + 28U);
     image.size_of_image = read_u32(file, optional + 56U);
     image.subsystem = read_u16(file, optional + 68U);
+    const std::uint32_t size_of_headers = read_u32(file, optional + 60U);
 
     const std::size_t section_table = optional + optional_size;
     if (section_count > (std::numeric_limits<std::size_t>::max() / 40U) ||
@@ -121,6 +301,23 @@ ParseResult parse(std::span<const std::uint8_t> file) {
                            "Section virtual range overflows RVA space: " + section.name);
         }
         image.sections.push_back(std::move(section));
+    }
+
+    const std::size_t directory_count_offset = pe32_plus ? 108U : 92U;
+    const std::size_t directories_offset = pe32_plus ? 112U : 96U;
+    const std::uint32_t directory_count = read_u32(file, optional + directory_count_offset);
+    if (directory_count > 1U) {
+        if (optional_size < directories_offset + 16U) {
+            return failure(Error::truncated_optional_header,
+                           "Import data-directory entry is truncated");
+        }
+        const std::uint32_t import_rva = read_u32(file, optional + directories_offset + 8U);
+        const std::uint32_t import_size = read_u32(file, optional + directories_offset + 12U);
+        ParseResult import_error;
+        if (!read_imports(file, image, size_of_headers,
+                          import_rva, import_size, import_error)) {
+            return import_error;
+        }
     }
 
     ParseResult result;
