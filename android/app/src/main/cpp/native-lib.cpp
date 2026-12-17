@@ -96,6 +96,16 @@ Java_org_dx29_pes2017native_MainActivity_nativeInspectPe(
         }
     }
 
+    report << std::dec << "Base relocations: " << image.relocations.size() << '\n';
+    for (const auto& relocation : image.relocations) {
+        report << "  type=" << relocation.type << " target RVA=0x"
+               << std::hex << relocation.target_rva << '\n';
+        if (report.tellp() > 18000) {
+            report << "... output truncated ...\n";
+            break;
+        }
+    }
+
     std::string text = report.str();
     if (text.size() > 20000U) {
         text.resize(20000U);
