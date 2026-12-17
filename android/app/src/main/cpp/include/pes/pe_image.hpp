@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -18,7 +19,11 @@ enum class Error {
     truncated_optional_header,
     truncated_section_table,
     invalid_raw_section_range,
-    invalid_virtual_section_range
+    invalid_virtual_section_range,
+    invalid_import_directory,
+    invalid_import_descriptor,
+    invalid_import_name,
+    invalid_import_thunk_table
 };
 
 struct Section {
@@ -30,6 +35,16 @@ struct Section {
     std::uint32_t characteristics{};
 };
 
+struct ImportSymbol {
+    std::string name;
+    std::optional<std::uint16_t> ordinal;
+};
+
+struct ImportModule {
+    std::string name;
+    std::vector<ImportSymbol> symbols;
+};
+
 struct ImageInfo {
     std::uint16_t machine{};
     bool pe32_plus{};
@@ -38,6 +53,7 @@ struct ImageInfo {
     std::uint32_t size_of_image{};
     std::uint16_t subsystem{};
     std::vector<Section> sections;
+    std::vector<ImportModule> imports;
 };
 
 struct ParseResult {
@@ -50,7 +66,7 @@ struct ParseResult {
     }
 };
 
-// Inspects PE headers and section metadata only. It does not map or execute code.
+// Inspects PE headers, sections, and ordinary imports. It does not map or execute code.
 [[nodiscard]] ParseResult parse(std::span<const std::uint8_t> file);
 
 }  // namespace pes::pe
