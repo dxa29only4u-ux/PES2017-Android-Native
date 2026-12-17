@@ -23,7 +23,9 @@ enum class Error {
     invalid_import_directory,
     invalid_import_descriptor,
     invalid_import_name,
-    invalid_import_thunk_table
+    invalid_import_thunk_table,
+    invalid_relocation_directory,
+    invalid_relocation_block
 };
 
 struct Section {
@@ -45,6 +47,11 @@ struct ImportModule {
     std::vector<ImportSymbol> symbols;
 };
 
+struct Relocation {
+    std::uint32_t target_rva{};
+    std::uint16_t type{};
+};
+
 struct ImageInfo {
     std::uint16_t machine{};
     bool pe32_plus{};
@@ -54,6 +61,7 @@ struct ImageInfo {
     std::uint16_t subsystem{};
     std::vector<Section> sections;
     std::vector<ImportModule> imports;
+    std::vector<Relocation> relocations;
 };
 
 struct ParseResult {
@@ -66,7 +74,7 @@ struct ParseResult {
     }
 };
 
-// Inspects PE headers, sections, and ordinary imports. It does not map or execute code.
+// Inspects PE headers, sections, ordinary imports, and relocation entries. It does not map or execute code.
 [[nodiscard]] ParseResult parse(std::span<const std::uint8_t> file);
 
 }  // namespace pes::pe
