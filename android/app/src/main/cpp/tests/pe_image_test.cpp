@@ -98,6 +98,31 @@ void test_import_table() {
     assert(result.image.imports[0].symbols[1].ordinal == 17U);
 }
 
+
+void test_relocation_directory() {
+    auto data = make_pe(true);
+    data.resize(0x600U, 0U);
+    constexpr std::size_t optional = 0x98U;
+    constexpr std::size_t section_header = optional + 0xF0U;
+    constexpr std::size_t section_raw = 0x200U;
+
+    put32(data, section_header + 16U, 0x400U);
+    put32(data, optional + 112U + 5U * 8U, 0x1200U);
+    put32(data, optional + 112U + 5U * 8U + 4U, 12U);
+
+    put32(data, section_raw + 0x200U, 0x1000U);  // Page RVA
+    put32(data, section_raw + 0x204U, 12U);      // Block size
+    put16(data, section_raw + 0x208U, 0xA010U);  // DIR64 at RVA 0x1010
+    put16(data, section_raw + 0x20AU, 0x0000U);  // ABSOLUTE padding
+
+    const auto result = pes::pe::parse(data);
+    assert(result);
+    assert(result.image.relocations.size() == 1U);
+    assert(result.image.relocations[0].target_rva == 0x1010U);
+    assert(result.image.relocations[0].type == 10U);
+}
+
+
 }  // namespace
 
 int main() {
@@ -140,5 +165,6 @@ int main() {
     }
 
     test_import_table();
+    test_relocation_directory();
     return 0;
 }
