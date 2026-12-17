@@ -1,7 +1,16 @@
+import importlib.util
 import struct
 import unittest
+from pathlib import Path
 
-from tools.pe_analyzer.pe_analyzer import PEError, parse_pe
+ANALYZER_PATH = Path(__file__).resolve().parents[1] / "tools" / "pe-analyzer" / "pe_analyzer.py"
+SPEC = importlib.util.spec_from_file_location("pe_analyzer", ANALYZER_PATH)
+if SPEC is None or SPEC.loader is None:
+    raise RuntimeError(f"Unable to load PE analyzer from {ANALYZER_PATH}")
+pe_analyzer = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(pe_analyzer)
+PEError = pe_analyzer.PEError
+parse_pe = pe_analyzer.parse_pe
 
 
 def make_minimal_pe64():
