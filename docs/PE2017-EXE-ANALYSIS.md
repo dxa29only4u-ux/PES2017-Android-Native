@@ -96,3 +96,14 @@ Several section names are nonstandard. The `.trace` section is executable and wr
 6. Only then finalize the x86 translation boundary and D3D9-to-Android graphics architecture.
 
 The executable itself is not copied into this repository; this report records its hash and static metadata only.
+
+
+## Version resource and application manifest
+The PE resource tree contains a Windows VERSIONINFO resource and an application manifest.
+- CompanyName: `Konami Digital Entertainment Co., Ltd.`
+- FileDescription / ProductName / Comments: `Pro Evolution Soccer 2017`
+- InternalName / OriginalFilename: `pes2017.exe`
+- FileVersion / ProductVersion: `1.0.0.0`
+- LegalCopyright: `Copyright (C) 2016 Konami Digital Entertainment Co., Ltd.`
+- Manifest declares `processorArchitecture="X86"`, `asInvoker`, and DPI awareness.
+This strengthens the identification of the supplied sample as the PES 2017 PC executable; the generic version field `1.0.0.0` does not identify a particular patch/update revision.
