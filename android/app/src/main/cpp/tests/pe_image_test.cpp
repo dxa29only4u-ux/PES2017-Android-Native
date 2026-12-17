@@ -40,10 +40,13 @@ std::vector<std::uint8_t> make_pe(bool pe32_plus) {
     put32(data, optional + 16U, 0x1000U);
     if (pe32_plus) {
         put64(data, optional + 24U, 0x140000000ULL);
+        put32(data, optional + 108U, 16U);
     } else {
         put32(data, optional + 28U, 0x400000U);
+        put32(data, optional + 92U, 16U);
     }
     put32(data, optional + 56U, 0x2000U);
+    put32(data, optional + 60U, 0x200U);
     put16(data, optional + 68U, 3U);
 
     const char name[] = ".text";
@@ -56,6 +59,43 @@ std::vector<std::uint8_t> make_pe(bool pe32_plus) {
     put32(data, section + 20U, 0x200U);
     put32(data, section + 36U, 0x60000020U);
     return data;
+}
+
+void test_import_table() {
+    auto data = make_pe(true);
+    constexpr std::size_t optional = 0x98U;
+    constexpr std::size_t section_raw = 0x200U;
+
+    // Import directory: one descriptor followed by its null terminator.
+    put32(data, optional + 112U + 8U, 0x1100U);
+    put32(data, optional + 112U + 12U, 40U);
+    put32(data, section_raw + 0x100U, 0x1140U);  // OriginalFirstThunk
+    put32(data, section_raw + 0x10CU, 0x1130U);  // DLL name RVA
+    put32(data, section_raw + 0x110U, 0x1160U);  // FirstThunk
+
+    const char dll_name[] = "KERNEL32.dll";
+    for (std::size_t i = 0; i < sizeof(dll_name); ++i) {
+        data[section_raw + 0x130U + i] = static_cast<std::uint8_t>(dll_name[i]);
+    }
+
+    put64(data, section_raw + 0x140U, 0x1180U);
+    put64(data, section_raw + 0x148U, (1ULL << 63U) | 17ULL);
+    put64(data, section_raw + 0x150U, 0U);
+
+    put16(data, section_raw + 0x180U, 0U);  // Hint
+    const char function_name[] = "ExitProcess";
+    for (std::size_t i = 0; i < sizeof(function_name); ++i) {
+        data[section_raw + 0x182U + i] = static_cast<std::uint8_t>(function_name[i]);
+    }
+
+    const auto result = pes::pe::parse(data);
+    assert(result);
+    assert(result.image.imports.size() == 1U);
+    assert(result.image.imports[0].name == "KERNEL32.dll");
+    assert(result.image.imports[0].symbols.size() == 2U);
+    assert(result.image.imports[0].symbols[0].name == "ExitProcess");
+    assert(!result.image.imports[0].symbols[0].ordinal.has_value());
+    assert(result.image.imports[0].symbols[1].ordinal == 17U);
 }
 
 }  // namespace
@@ -99,5 +139,6 @@ int main() {
         assert(result.error == pes::pe::Error::invalid_raw_section_range);
     }
 
+    test_import_table();
     return 0;
 }
