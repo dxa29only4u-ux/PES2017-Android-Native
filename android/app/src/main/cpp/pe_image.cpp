@@ -214,6 +214,85 @@ bool read_imports(
     return true;
 }
 
+
+bool read_relocations(
+    std::span<const std::uint8_t> file,
+    ImageInfo& image,
+    std::uint32_t size_of_headers,
+    std::uint32_t relocation_rva,
+    std::uint32_t relocation_size,
+    ParseResult& error_result) {
+    if (relocation_rva == 0U && relocation_size == 0U) {
+        return true;
+    }
+    if (relocation_rva == 0U || relocation_size < 8U) {
+        error_result = failure(Error::invalid_relocation_directory,
+                               "Relocation directory has an invalid RVA or size");
+        return false;
+    }
+
+    std::size_t cursor = 0U;
+    while (cursor < relocation_size) {
+        if (static_cast<std::size_t>(relocation_size) - cursor < 8U) {
+            error_result = failure(Error::invalid_relocation_block,
+                                   "Relocation directory ends inside a block header");
+            return false;
+        }
+        const std::uint64_t block_rva =
+            static_cast<std::uint64_t>(relocation_rva) + cursor;
+        if (block_rva > std::numeric_limits<std::uint32_t>::max()) {
+            error_result = failure(Error::invalid_relocation_block,
+                                   "Relocation block RVA overflows");
+            return false;
+        }
+        const auto block_header_offset = rva_to_offset(
+            file, image, size_of_headers, static_cast<std::uint32_t>(block_rva), 8U);
+        if (!block_header_offset.has_value()) {
+            error_result = failure(Error::invalid_relocation_block,
+                                   "Relocation block header is outside file data");
+            return false;
+        }
+
+        const std::uint32_t page_rva = read_u32(file, *block_header_offset);
+        const std::uint32_t block_size = read_u32(file, *block_header_offset + 4U);
+        if (block_size < 8U || (block_size % 2U) != 0U ||
+            block_size > relocation_size - cursor) {
+            error_result = failure(Error::invalid_relocation_block,
+                                   "Relocation block size is invalid");
+            return false;
+        }
+        const auto block_offset = rva_to_offset(
+            file, image, size_of_headers, static_cast<std::uint32_t>(block_rva),
+            block_size);
+        if (!block_offset.has_value()) {
+            error_result = failure(Error::invalid_relocation_block,
+                                   "Relocation block exceeds raw section data");
+            return false;
+        }
+
+        const std::size_t entry_count = (block_size - 8U) / 2U;
+        for (std::size_t i = 0; i < entry_count; ++i) {
+            const std::uint16_t encoded = read_u16(file, *block_offset + 8U + i * 2U);
+            const std::uint16_t type = static_cast<std::uint16_t>(encoded >> 12U);
+            if (type == 0U) {  // IMAGE_REL_BASED_ABSOLUTE is padding.
+                continue;
+            }
+            const std::uint32_t offset = encoded & 0x0FFFU;
+            const std::uint64_t target =
+                static_cast<std::uint64_t>(page_rva) + offset;
+            if (target > std::numeric_limits<std::uint32_t>::max()) {
+                error_result = failure(Error::invalid_relocation_block,
+                                       "Relocation target RVA overflows");
+                return false;
+            }
+            image.relocations.push_back(
+                Relocation{static_cast<std::uint32_t>(target), type});
+        }
+        cursor += block_size;
+    }
+    return true;
+}
+
 }  // namespace
 
 ParseResult parse(std::span<const std::uint8_t> file) {
@@ -317,6 +396,21 @@ ParseResult parse(std::span<const std::uint8_t> file) {
         if (!read_imports(file, image, size_of_headers,
                           import_rva, import_size, import_error)) {
             return import_error;
+        }
+    }
+    if (directory_count > 5U) {
+        if (optional_size < directories_offset + 6U * 8U) {
+            return failure(Error::truncated_optional_header,
+                           "Base-relocation data-directory entry is truncated");
+        }
+        const std::uint32_t relocation_rva =
+            read_u32(file, optional + directories_offset + 5U * 8U);
+        const std::uint32_t relocation_size =
+            read_u32(file, optional + directories_offset + 5U * 8U + 4U);
+        ParseResult relocation_error;
+        if (!read_relocations(file, image, size_of_headers,
+                              relocation_rva, relocation_size, relocation_error)) {
+            return relocation_error;
         }
     }
 
