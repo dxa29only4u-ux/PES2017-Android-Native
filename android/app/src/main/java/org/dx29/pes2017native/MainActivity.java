@@ -479,7 +479,8 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("INSTALL", (dialog, which) ->
                         sendTermuxScriptFromAssets(TERMUX_ASSET_SETUP,
                                 new String[]{"-s"}, "Install PES2017 runtime",
-                                "Install Hangover-Wine, FEX i386, Turnip, Termux:X11 package, and DXVK."))
+                                "Install Hangover-Wine, FEX i386, Turnip, Termux:X11 package, and DXVK.",
+                                "0"))
                 .show();
     }
 
@@ -541,7 +542,8 @@ public final class MainActivity extends Activity {
         boolean commandSent = sendTermuxScriptFromAssets(TERMUX_ASSET_LAUNCH,
                 new String[]{"-s", "--", gameRoot, lastScan.exePath, fps},
                 "Run PES 2017",
-                "Run PES 2017 through Hangover-Wine (i386 FEX) and DXVK D3D9.");
+                "Run PES 2017 through Hangover-Wine (i386 FEX) and DXVK D3D9.",
+                "2");
         if (!commandSent) return;
         try {
             startActivity(x11Intent);
@@ -648,7 +650,7 @@ public final class MainActivity extends Activity {
     }
 
     private boolean sendTermuxScriptFromAssets(String assetPath, String[] arguments,
-            String label, String description) {
+            String label, String description, String sessionAction) {
         try {
             String script = readAssetScript(assetPath);
             Intent intent = new Intent();
@@ -659,7 +661,7 @@ public final class MainActivity extends Activity {
             intent.putExtra("com.termux.RUN_COMMAND_STDIN", script);
             intent.putExtra("com.termux.RUN_COMMAND_WORKDIR", TERMUX_HOME);
             intent.putExtra("com.termux.RUN_COMMAND_BACKGROUND", false);
-            intent.putExtra("com.termux.RUN_COMMAND_SESSION_ACTION", "0");
+            intent.putExtra("com.termux.RUN_COMMAND_SESSION_ACTION", sessionAction);
             intent.putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", label);
             intent.putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION", description);
 
