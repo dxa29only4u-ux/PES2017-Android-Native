@@ -2,7 +2,7 @@
 
 Experimental Android ARM64 launcher with a Termux-based Windows x86 compatibility-runtime bridge for a legally obtained PES 2017 installation.
 
-> **Current build:** v0.4.0. The launcher validates the game executable and core CPK headers, provides graphics/FPS controls, installs a Hangover-Wine/FEX/DXVK runtime in Termux, and sends the game launch command through Termux's documented RUN_COMMAND API. This is a compatibility-layer route, not a static native ARM64 recompilation of PES 2017.
+> **Current build:** v0.5.0. The launcher validates the game executable and core CPK headers, provides graphics/FPS controls, installs a Hangover-Wine/FEX/DXVK runtime in Termux, and sends the game launch command through Termux's documented RUN_COMMAND API. This is a compatibility-layer route, not a static native ARM64 recompilation of PES 2017.
 
 ## Launcher features
 - Android Storage Access Framework folder picker with persisted folder access.
