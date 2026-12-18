@@ -3,11 +3,15 @@ package org.dx29.pes2017native;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.DocumentsContract;
+import android.provider.Settings;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -26,6 +30,8 @@ import java.util.Locale;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.io.OutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.InputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -34,6 +40,19 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_GAME_FOLDER = 2001;
     private static final String PREFS = "pes2017_launcher";
     private static final String PREF_FOLDER = "game_folder_uri";
+    private static final String TERMUX_PACKAGE = "com.termux";
+    private static final String TERMUX_X11_PACKAGE = "com.termux.x11";
+    private static final String TERMUX_RUN_PERMISSION = "com.termux.permission.RUN_COMMAND";
+    private static final String TERMUX_RUN_SERVICE = "com.termux.app.RunCommandService";
+    private static final String TERMUX_BASH = "/data/data/com.termux/files/usr/bin/bash";
+    private static final String TERMUX_HOME = "/data/data/com.termux/files/home";
+    private static final String TERMUX_RUN_ACTION = "com.termux.RUN_COMMAND";
+    private static final String TERMUX_ASSET_SETUP = "scripts/setup-hangover-runtime.sh";
+    private static final String TERMUX_ASSET_LAUNCH = "scripts/launch-pes2017.sh";
+    private static final String TERMUX_X11_RELEASES =
+            "https://github.com/termux/termux-x11/releases/tag/nightly";
+    private static final String TERMUX_RELEASES =
+            "https://github.com/termux/termux-app/releases/latest";
 
     static { System.loadLibrary("pesnative"); }
 
@@ -115,7 +134,7 @@ public final class MainActivity extends Activity {
         settingsCard.addView(settingRow("FPS limit", "fps_limit",
                 new String[]{"30 FPS", "45 FPS", "60 FPS", "90 FPS"}, 1));
         TextView settingsNote = text(
-                "Setelan disimpan di perangkat. Efek ke game baru aktif setelah runtime kompatibilitas terintegrasi.",
+                "FPS limit diterapkan melalui DXVK saat runtime aktif. Render resolution dan render scale masih disimpan sebagai preferensi; belum dipaksakan ke game.",
                 11, mutedText, false);
         settingsNote.setPadding(0, dp(10), 0, 0);
         settingsCard.addView(settingsNote);
@@ -130,14 +149,34 @@ public final class MainActivity extends Activity {
         LinearLayout launchCard = card();
         launchCard.addView(sectionTitle("03  /  START GAME"));
         runtimeStatus = text(
-                "Runtime Windows x86 belum tersedia. Launcher saat ini belum dapat mengeksekusi PES2017.exe.",
+                "Runtime: Hangover-Wine + FEX i386 + DXVK D3D9. Membutuhkan Termux dan aplikasi Termux:X11.",
                 13, mutedText, false);
-        runtimeStatus.setPadding(0, dp(8), 0, dp(12));
+        runtimeStatus.setPadding(0, dp(8), 0, dp(10));
         launchCard.addView(runtimeStatus);
 
+        Button setupRuntimeButton = actionButton("INSTALL / UPDATE HANGOVER RUNTIME", false);
+        setupRuntimeButton.setOnClickListener(v -> requestRuntimeSetup());
+        launchCard.addView(setupRuntimeButton);
+
+        Button getX11Button = actionButton("DOWNLOAD TERMUX:X11 APP", false);
+        LinearLayout.LayoutParams x11Params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        x11Params.topMargin = dp(8);
+        getX11Button.setOnClickListener(v -> openExternalUrl(TERMUX_X11_RELEASES));
+        launchCard.addView(getX11Button, x11Params);
+
         Button launchButton = actionButton("JALANKAN PES 2017", true);
+        LinearLayout.LayoutParams launchParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        launchParams.topMargin = dp(8);
         launchButton.setOnClickListener(v -> requestLaunch());
-        launchCard.addView(launchButton);
+        launchCard.addView(launchButton, launchParams);
+
+        TextView runtimeHelp = text(
+                "Pertama kali: izinkan RUN_COMMAND untuk launcher ini, aktifkan allow-external-apps di Termux, dan beri Termux akses penyimpanan. Installer tidak mengubah izin keamanan itu secara diam-diam.",
+                11, mutedText, false);
+        runtimeHelp.setPadding(0, dp(10), 0, 0);
+        launchCard.addView(runtimeHelp);
 
         TextView buildInfo = text(nativeStatus(), 10, mutedText, false);
         buildInfo.setPadding(0, dp(12), 0, 0);
@@ -419,6 +458,21 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void requestRuntimeSetup() {
+        if (!ensureTermuxInstalled()) return;
+        if (!ensureTermuxRunPermission()) return;
+
+        new AlertDialog.Builder(this)
+                .setTitle("Install runtime PES 2017")
+                .setMessage("Installer akan memasang Hangover-Wine 11.16, backend FEX untuk Windows x86-32, Termux:X11 companion package, driver Vulkan Turnip, lalu mengunduh DXVK 3.1.1 x32 + AArch64 dengan verifikasi SHA-256. Paket runtime berukuran puluhan MB dan memerlukan koneksi internet.\n\nAPK Termux:X11 tetap harus dipasang terpisah dari tombol DOWNLOAD TERMUX:X11 APP. Izin Android dan allow-external-apps tidak diubah otomatis.")
+                .setNegativeButton("BATAL", null)
+                .setPositiveButton("INSTALL", (dialog, which) ->
+                        sendTermuxScriptFromAssets(TERMUX_ASSET_SETUP,
+                                new String[]{"-s"}, "Install PES2017 runtime",
+                                "Install Hangover-Wine, FEX i386, Turnip, Termux:X11 package, and DXVK."))
+                .show();
+    }
+
     private void requestLaunch() {
         if (gameFolderUri == null) {
             new AlertDialog.Builder(this)
@@ -438,11 +492,172 @@ public final class MainActivity extends Activity {
             return;
         }
 
+        if (!ensureTermuxInstalled() || !ensureTermuxRunPermission()) return;
+
+        String gameRoot = resolvePrimaryStorageTreePath(gameFolderUri);
+        if (gameRoot == null) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Folder game tidak didukung")
+                    .setMessage("Pilih folder dari Penyimpanan internal bersama (primary), misalnya Download/PES2017. Termux tidak dapat membaca folder Google Drive, SAF cloud provider, atau volume SD card melalui path POSIX ini.")
+                    .setPositiveButton("OK", null).show();
+            return;
+        }
+        if (!isSafeRelativePath(lastScan.exePath)) {
+            showError("Path PES2017.exe tidak aman.");
+            return;
+        }
+
+        Intent x11Intent = getPackageManager().getLaunchIntentForPackage(TERMUX_X11_PACKAGE);
+        if (!isPackageInstalled(TERMUX_X11_PACKAGE) || x11Intent == null) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Aplikasi Termux:X11 belum terpasang")
+                    .setMessage("Pasang termux-x11-default-release.apk dari halaman resmi nightly, lalu kembali ke launcher. Installer runtime memasang paket pendamping Termux:X11, bukan APK Android-nya.")
+                    .setNegativeButton("BATAL", null)
+                    .setPositiveButton("BUKA HALAMAN X11", (dialog, which) ->
+                            openExternalUrl(TERMUX_X11_RELEASES))
+                    .show();
+            return;
+        }
+
+        String fps = selectedValue("fps_limit",
+                new String[]{"30", "45", "60", "90"}, 1);
+        runtimeStatus.setText("Menyiapkan Termux:X11 dan mengirim perintah Hangover ke Termux...");
+        try {
+            startActivity(x11Intent);
+        } catch (RuntimeException exception) {
+            showError("Tidak dapat membuka Termux:X11: " + exception.getMessage());
+            return;
+        }
+
+        new Handler(Looper.getMainLooper()).postDelayed(() ->
+                sendTermuxScriptFromAssets(TERMUX_ASSET_LAUNCH,
+                        new String[]{"-s", "--", gameRoot, lastScan.exePath, fps},
+                        "Run PES 2017",
+                        "Run PES 2017 through Hangover-Wine (i386 FEX) and DXVK D3D9."),
+                1400);
+    }
+
+    private boolean ensureTermuxInstalled() {
+        if (isPackageInstalled(TERMUX_PACKAGE)) return true;
         new AlertDialog.Builder(this)
-                .setTitle("Runtime belum terintegrasi")
-                .setMessage("Folder game terdeteksi. Namun PES 2017 adalah executable Windows x86. Runtime CPU x86, Win32/CRT, dan jalur grafis D3D9 ke Vulkan belum tersedia di build ini, jadi game belum dapat dijalankan. Pengaturan launcher sudah tersimpan.")
-                .setPositiveButton("Mengerti", null)
+                .setTitle("Termux belum terpasang")
+                .setMessage("Pasang Termux dari sumber resmi (GitHub atau F-Droid), buka sekali, lalu ulangi. RUN_COMMAND membutuhkan Termux versi 0.109 atau lebih baru karena launcher mengirim skrip melalui stdin.")
+                .setNegativeButton("BATAL", null)
+                .setPositiveButton("BUKA HALAMAN TER​​MUX", (dialog, which) ->
+                        openExternalUrl(TERMUX_RELEASES))
                 .show();
+        return false;
+    }
+
+    private boolean ensureTermuxRunPermission() {
+        if (checkSelfPermission(TERMUX_RUN_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
+            return true;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Izin RUN_COMMAND diperlukan")
+                .setMessage("Android mewajibkan izin khusus agar launcher boleh mengirim perintah ke Termux. Buka App Info launcher ini → Permissions → Additional permissions → Run commands in Termux environment.\n\nDi Termux, edit ~/.termux/termux.properties dan tambahkan allow-external-apps=true, lalu restart Termux. Beri Termux izin Files and media / All files access dan jalankan termux-setup-storage.")
+                .setNegativeButton("NANTI", null)
+                .setPositiveButton("BUKA APP INFO", (dialog, which) -> openOwnAppSettings())
+                .show();
+        return false;
+    }
+
+    private boolean isPackageInstalled(String packageName) {
+        try {
+            getPackageManager().getApplicationInfo(packageName, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException exception) {
+            return false;
+        }
+    }
+
+    private void openOwnAppSettings() {
+        Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:" + getPackageName()));
+        try {
+            startActivity(intent);
+        } catch (RuntimeException exception) {
+            showError("Tidak dapat membuka App Info: " + exception.getMessage());
+        }
+    }
+
+    private void openExternalUrl(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (RuntimeException exception) {
+            showError("Tidak dapat membuka tautan: " + exception.getMessage());
+        }
+    }
+
+    private void showError(String message) {
+        new AlertDialog.Builder(this)
+                .setTitle("PES 2017 Launcher")
+                .setMessage(message)
+                .setPositiveButton("OK", null)
+                .show();
+    }
+
+    private String resolvePrimaryStorageTreePath(Uri treeUri) {
+        try {
+            String documentId = DocumentsContract.getTreeDocumentId(treeUri);
+            int separator = documentId.indexOf(':');
+            if (separator <= 0 || !"primary".equalsIgnoreCase(
+                    documentId.substring(0, separator))) return null;
+            String relative = documentId.substring(separator + 1);
+            for (String part : relative.split("/")) {
+                if ("..".equals(part) || ".".equals(part)) return null;
+            }
+            File root = new File("/storage/emulated/0");
+            return relative.isEmpty() ? root.getAbsolutePath()
+                    : new File(root, relative).getAbsolutePath();
+        } catch (RuntimeException exception) {
+            return null;
+        }
+    }
+
+    private boolean isSafeRelativePath(String path) {
+        if (path == null || path.isEmpty() || path.startsWith("/")
+                || path.indexOf('\\\\') >= 0) return false;
+        for (String part : path.split("/")) {
+            if (part.isEmpty() || ".".equals(part) || "..".equals(part)) return false;
+        }
+        return true;
+    }
+
+    private String readAssetScript(String assetPath) throws IOException {
+        try (InputStream input = getAssets().open(assetPath);
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            return new String(output.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private void sendTermuxScriptFromAssets(String assetPath, String[] arguments,
+            String label, String description) {
+        try {
+            String script = readAssetScript(assetPath);
+            Intent intent = new Intent();
+            intent.setClassName(TERMUX_PACKAGE, TERMUX_RUN_SERVICE);
+            intent.setAction(TERMUX_RUN_ACTION);
+            intent.putExtra("com.termux.RUN_COMMAND_PATH", TERMUX_BASH);
+            intent.putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arguments);
+            intent.putExtra("com.termux.RUN_COMMAND_STDIN", script);
+            intent.putExtra("com.termux.RUN_COMMAND_WORKDIR", TERMUX_HOME);
+            intent.putExtra("com.termux.RUN_COMMAND_BACKGROUND", false);
+            intent.putExtra("com.termux.RUN_COMMAND_SESSION_ACTION", "0");
+            intent.putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", label);
+            intent.putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION", description);
+            startService(intent);
+            runtimeStatus.setText("Perintah dikirim ke Termux. Pantau sesi Termux sampai script selesai; status ini belum berarti runtime berhasil.");
+            Toast.makeText(this, "Perintah dikirim ke Termux.", Toast.LENGTH_LONG).show();
+        } catch (SecurityException exception) {
+            showError("Termux menolak RUN_COMMAND. Periksa izin khusus launcher dan allow-external-apps=true di Termux.\n\n" + exception.getMessage());
+        } catch (Exception exception) {
+            showError("Gagal mengirim perintah ke Termux: "
+                    + exception.getClass().getSimpleName() + ": " + exception.getMessage());
+        }
     }
 
     private void exportLauncherConfig() {
