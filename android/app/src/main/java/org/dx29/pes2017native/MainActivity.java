@@ -4,10 +4,12 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.app.PendingIntent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Build;
 import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.graphics.Color;
@@ -77,6 +79,16 @@ public final class MainActivity extends Activity {
         getWindow().setNavigationBarColor(Color.rgb(9, 14, 21));
         buildLauncher();
         restoreGameFolder();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (runtimeStatus == null) return;
+        String lastResult = getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getString(TermuxResultReceiver.PREF_LAST_RESULT, null);
+        if (lastResult != null && !lastResult.trim().isEmpty()) {
+            runtimeStatus.setText("Hasil perintah terakhir: " + lastResult);
+        }
     }
 
     private void buildLauncher() {
@@ -649,6 +661,18 @@ public final class MainActivity extends Activity {
             intent.putExtra("com.termux.RUN_COMMAND_SESSION_ACTION", "0");
             intent.putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", label);
             intent.putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION", description);
+
+            int requestCode = (int) (System.currentTimeMillis() & 0x7fffffff);
+            Intent resultIntent = new Intent(this, TermuxResultReceiver.class);
+            resultIntent.putExtra("pes_launcher_label", label);
+            int pendingFlags = PendingIntent.FLAG_ONE_SHOT;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                pendingFlags |= PendingIntent.FLAG_MUTABLE;
+            }
+            PendingIntent resultPendingIntent = PendingIntent.getBroadcast(
+                    this, requestCode, resultIntent, pendingFlags);
+            intent.putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", resultPendingIntent);
+
             startService(intent);
             runtimeStatus.setText("Perintah dikirim ke Termux. Pantau sesi Termux sampai script selesai; status ini belum berarti runtime berhasil.");
             Toast.makeText(this, "Perintah dikirim ke Termux.", Toast.LENGTH_LONG).show();
