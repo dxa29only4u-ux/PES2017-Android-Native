@@ -65,6 +65,21 @@ ARM64_DLL="$TMP/arm64/clangarm64/bin/d3d9.dll"
 [ -s "$X32_DLL" ] || fail "DLL x32 DXVK tidak ditemukan di arsip."
 [ -s "$ARM64_DLL" ] || fail "DLL AArch64 DXVK tidak ditemukan di paket MSYS2."
 
+pe_machine() {
+    local file="$1"
+    local pe_offset machine
+    [ "$(head -c 2 "$file")" = "MZ" ] || return 1
+    pe_offset="$(od -An -tu4 -j 60 -N 4 "$file" | tr -d '[:space:]')"
+    [[ "$pe_offset" =~ ^[0-9]+$ ]] || return 1
+    machine="$(od -An -tx2 -j "$((pe_offset + 4))" -N 2 "$file" | tr -d '[:space:]')"
+    printf '%s' "$machine"
+}
+
+X32_MACHINE="$(pe_machine "$X32_DLL")" || fail "Header PE DXVK x32 tidak valid."
+ARM64_MACHINE="$(pe_machine "$ARM64_DLL")" || fail "Header PE DXVK AArch64 tidak valid."
+[ "$X32_MACHINE" = "014c" ] || fail "DXVK x32 memiliki PE machine 0x$X32_MACHINE, seharusnya 0x014c."
+[ "$ARM64_MACHINE" = "aa64" ] || fail "DXVK ARM64 memiliki PE machine 0x$ARM64_MACHINE, seharusnya 0xaa64."
+
 install -m 0644 "$X32_DLL" "$RUNTIME_DIR/d3d9-x32.dll"
 install -m 0644 "$ARM64_DLL" "$RUNTIME_DIR/d3d9-aarch64.dll"
 printf 'Hangover-Wine=11.16\nFEX=libwow64fex.dll\nDXVK=%s\n' "$DXVK_VERSION" > "$RUNTIME_DIR/runtime-info.txt"
