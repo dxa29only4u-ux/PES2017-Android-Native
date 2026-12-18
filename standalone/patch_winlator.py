@@ -45,6 +45,27 @@ replace_once(
     '<string name="app_name">Winlator</string>',
     '<string name="app_name">PES 2017 Android</string>',
 )
+
+replace_once(
+    "app/src/main/java/com/winlator/core/FileUtils.java",
+    '"com.winlator.FileProvider"',
+    '"org.dx29.pes2017native.FileProvider"',
+)
+replace_once(
+    "app/src/main/cpp/winlator/include/winlator.h",
+    '/data/data/com.winlator/cache',
+    '/data/data/org.dx29.pes2017native/cache',
+)
+replace_once(
+    "app/src/main/cpp/vortekrenderer/include/vortek.h",
+    '/data/data/com.winlator/files/rootfs/tmp/.vortek/V0',
+    '/data/data/org.dx29.pes2017native/files/rootfs/tmp/.vortek/V0',
+)
+replace_once(
+    "app/src/main/cpp/gladiorenderer/include/gladio.h",
+    '/data/data/com.winlator/files/rootfs/tmp/.X11-unix/X0',
+    '/data/data/org.dx29.pes2017native/files/rootfs/tmp/.X11-unix/X0',
+)
 replace_once(
     "app/src/main/res/menu/main_menu.xml",
     'android:id="@+id/menu_item_containers" android:title="@string/containers"',
