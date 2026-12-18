@@ -49,8 +49,6 @@ if ! printf '%s\n' "$VULKAN_SUMMARY" | grep -Eq 'apiVersion[[:space:]]*=[[:space
     fail "Driver tidak melaporkan Vulkan 1.3. DXVK 3.x tidak dapat dijalankan dengan aman."
 fi
 
-export DISPLAYfi
-
 export DISPLAY=:1
 export PULSE_SERVER=127.0.0.1
 termux-x11 :1 -ac >/dev/null 2>&1 &
