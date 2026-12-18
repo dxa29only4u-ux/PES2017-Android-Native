@@ -5,6 +5,8 @@ GAME_ROOT_INPUT="${1:-}"
 EXE_REL="${2:-}"
 FPS_LIMIT="${3:-60}"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
+TMPDIR="${TMPDIR:-$PREFIX/tmp}"
+export TMPDIR
 WINE="$PREFIX/opt/hangover-wine/bin/wine"
 DXVK_DIR="$HOME/.local/share/pes2017-runtime/dxvk-3.1.1"
 WINEPREFIX="$HOME/.local/share/pes2017-wine"
@@ -42,14 +44,16 @@ say "Memeriksa driver Vulkan..."
 if ! command -v vulkaninfo >/dev/null 2>&1; then
     fail "vulkaninfo tidak tersedia. Pasang vulkan-tools dan driver Turnip."
 fi
-if ! vulkaninfo --summary 2>&1 | grep -Eq 'apiVersion[[:space:]]*=[[:space:]]*1\.([3-9]|[1-9][0-9])'; then
+VULKAN_SUMMARY="$(vulkaninfo --summary 2>&1)" || fail "vulkaninfo gagal membaca driver. Periksa instalasi Turnip/Vulkan."
+if ! printf '%s\n' "$VULKAN_SUMMARY" | grep -Eq 'apiVersion[[:space:]]*=[[:space:]]*1\.([3-9]|[1-9][0-9])'; then
     fail "Driver tidak melaporkan Vulkan 1.3. DXVK 3.x tidak dapat dijalankan dengan aman."
 fi
+
+export DISPLAYfi
 
 export DISPLAY=:1
 export PULSE_SERVER=127.0.0.1
 termux-x11 :1 -ac >/dev/null 2>&1 &
-X11_PID=$!
 for attempt in $(seq 1 30); do
     if [ -S "$TMPDIR/.X11-unix/X1" ]; then break; fi
     sleep 0.5
@@ -62,11 +66,17 @@ export WINEPREFIX
 export WINEARCH=win64
 export HODLL=libwow64fex.dll
 export WINEDLLOVERRIDES="d3d9=n,b"
+export PATH="$PREFIX/opt/hangover-wine/bin:$PREFIX/bin:$PATH"
 
 mkdir -p "$WINEPREFIX/drive_c/windows/system32" "$WINEPREFIX/drive_c/windows/syswow64"
 if [ ! -f "$WINEPREFIX/system.reg" ]; then
     say "Membuat Wine prefix WoW64 pertama kali..."
-    "$WINE" wineboot -u
+    WINEBOOT="$PREFIX/opt/hangover-wine/bin/wineboot"
+    if [ -x "$WINEBOOT" ]; then
+        "$WINEBOOT" -u
+    else
+        "$WINE" wineboot -u
+    fi
 fi
 
 install -m 0644 "$DXVK_DIR/d3d9-x32.dll" "$WINEPREFIX/drive_c/windows/syswow64/d3d9.dll"
