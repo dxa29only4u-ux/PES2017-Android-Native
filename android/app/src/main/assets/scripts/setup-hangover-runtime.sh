@@ -37,6 +37,11 @@ FEX_DLL="$PREFIX/opt/hangover-wine/lib/wine/aarch64-windows/libwow64fex.dll"
 [ -x "$WINE" ] || fail "Hangover-Wine tidak ditemukan di $WINE. Cek hasil pkg install."
 [ -f "$FEX_DLL" ] || fail "Backend FEX 32-bit tidak ditemukan: $FEX_DLL"
 
+say "Meminta izin akses shared storage Termux..."
+if command -v termux-setup-storage >/dev/null 2>&1; then
+    termux-setup-storage || say "Izin storage belum diberikan. Jalankan termux-setup-storage lagi setelah installer."
+fi
+
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/arm64" "$RUNTIME_DIR"
@@ -76,5 +81,6 @@ printf 'Hangover: %s\n' "$WINE"
 printf 'FEX x86-32: %s\n' "$FEX_DLL"
 printf 'DXVK x32 DLL: %s\n' "$RUNTIME_DIR/d3d9-x32.dll"
 printf 'DXVK AArch64 DLL: %s\n' "$RUNTIME_DIR/d3d9-aarch64.dll"
+HODLL=libwow64fex.dll "$WINE" --version
 printf '\nPastikan Termux:X11 APK sudah terpasang, Termux diberi akses penyimpanan, dan allow-external-apps=true sudah diatur sendiri di ~/.termux/termux.properties.\n'
 printf 'Jika akses penyimpanan belum aktif, jalankan: termux-setup-storage\n'
