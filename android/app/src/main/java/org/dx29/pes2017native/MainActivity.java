@@ -23,6 +23,10 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.Locale;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 
 public final class MainActivity extends Activity {
     private static final int REQUEST_GAME_FOLDER = 2001;
@@ -113,6 +117,12 @@ public final class MainActivity extends Activity {
                 11, mutedText, false);
         settingsNote.setPadding(0, dp(10), 0, 0);
         settingsCard.addView(settingsNote);
+        Button exportButton = actionButton("EXPORT CONFIG KE FOLDER GAME", false);
+        exportButton.setOnClickListener(v -> exportLauncherConfig());
+        LinearLayout.LayoutParams exportParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        exportParams.topMargin = dp(12);
+        settingsCard.addView(exportButton, exportParams);
         page.addView(settingsCard, cardParams());
 
         LinearLayout launchCard = card();
@@ -243,6 +253,7 @@ public final class MainActivity extends Activity {
     private void openFolderPicker() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         startActivityForResult(intent, REQUEST_GAME_FOLDER);
     }
@@ -254,7 +265,9 @@ public final class MainActivity extends Activity {
 
         Uri uri = data.getData();
         try {
-            int flags = data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION;
+            int flags = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            if (flags == 0) throw new SecurityException("Folder provider tidak memberi izin akses.");
             getContentResolver().takePersistableUriPermission(uri, flags);
             gameFolderUri = uri;
             preferences.edit().putString(PREF_FOLDER, uri.toString()).apply();
@@ -302,9 +315,51 @@ public final class MainActivity extends Activity {
         return result;
     }
 
+    private boolean isPe32X86(Uri treeUri, String documentId) {
+        byte[] header = readPrefix(treeUri, documentId, 64 * 1024);
+        if (header == null || header.length < 64 || header[0] != 'M' || header[1] != 'Z') {
+            return false;
+        }
+        int peOffset = ByteBuffer.wrap(header, 0x3c, 4)
+                .order(ByteOrder.LITTLE_ENDIAN).getInt();
+        if (peOffset < 64 || peOffset > header.length - 26) return false;
+        ByteBuffer pe = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN);
+        if (pe.getInt(peOffset) != 0x00004550) return false;
+        int machine = Short.toUnsignedInt(pe.getShort(peOffset + 4));
+        int optionalMagic = Short.toUnsignedInt(pe.getShort(peOffset + 24));
+        return machine == 0x014c && optionalMagic == 0x010b;
+    }
+
+    private boolean hasCpkSignature(Uri treeUri, String documentId) {
+        byte[] header = readPrefix(treeUri, documentId, 4);
+        return header != null && header.length == 4
+                && header[0] == 'C' && header[1] == 'P'
+                && header[2] == 'K' && header[3] == ' ';
+    }
+
+    private byte[] readPrefix(Uri treeUri, String documentId, int limit) {
+        Uri documentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId);
+        try (InputStream input = getContentResolver().openInputStream(documentUri)) {
+            if (input == null) return null;
+            byte[] buffer = new byte[limit];
+            int used = 0;
+            while (used < limit) {
+                int count = input.read(buffer, used, limit - used);
+                if (count < 0) break;
+                if (count == 0) continue;
+                used += count;
+            }
+            byte[] result = new byte[used];
+            System.arraycopy(buffer, 0, result, 0, used);
+            return result;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
     private void scanDirectory(Uri treeUri, String documentId, String prefix,
             int depth, ScanResult result) {
-        if (depth > 3 || (result.exeFound && result.dt00Found && result.dt10Found)) return;
+        if (depth > 3 || (result.exeValid && result.dt00Valid && result.dt10Valid)) return;
         Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId);
         String[] projection = {
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
@@ -333,10 +388,21 @@ public final class MainActivity extends Activity {
                 if ("pes2017.exe".equals(lower)) {
                     result.exeFound = true;
                     result.exePath = path;
+                    result.exeDocumentId = id;
+                    result.exeValid = isPe32X86(treeUri, id);
                 } else if (lower.endsWith(".cpk")) {
                     result.cpkCount++;
-                    if ("dt00_win.cpk".equals(lower)) result.dt00Found = true;
-                    if ("dt10_win.cpk".equals(lower)) result.dt10Found = true;
+                    boolean validCpk = hasCpkSignature(treeUri, id);
+                    if ("dt00_win.cpk".equals(lower)) {
+                        result.dt00Found = true;
+                        result.dt00Valid = validCpk;
+                        result.dt00DocumentId = id;
+                    }
+                    if ("dt10_win.cpk".equals(lower)) {
+                        result.dt10Found = true;
+                        result.dt10Valid = validCpk;
+                        result.dt10DocumentId = id;
+                    }
                     if (result.cpkNames.length() < 180) {
                         if (result.cpkNames.length() > 0) result.cpkNames.append(", ");
                         result.cpkNames.append(name);
@@ -346,7 +412,7 @@ public final class MainActivity extends Activity {
                     scanDirectory(treeUri, id, path, depth + 1, result);
                 }
 
-                if (result.exeFound && result.dt00Found && result.dt10Found) break;
+                if (result.exeValid && result.dt00Valid && result.dt10Valid) break;
             }
         }
     }
@@ -360,11 +426,12 @@ public final class MainActivity extends Activity {
             return;
         }
 
-        if (lastScan == null || !lastScan.exeFound || lastScan.cpkCount == 0) {
+        if (lastScan == null || !lastScan.exeValid
+                || !lastScan.dt00Valid || !lastScan.dt10Valid) {
             scanAndDisplayFolder();
             new AlertDialog.Builder(this)
-                    .setTitle("Data game belum lengkap")
-                    .setMessage("Launcher belum menemukan PES2017.exe dan file CPK yang dibutuhkan pada folder terpilih.")
+                    .setTitle("Validasi data game gagal")
+                    .setMessage("Dibutuhkan PES2017.exe PE32/x86 yang valid serta dt00_win.cpk dan dt10_win.cpk dengan signature CPK yang benar.")
                     .setPositiveButton("OK", null).show();
             return;
         }
@@ -376,10 +443,88 @@ public final class MainActivity extends Activity {
                 .show();
     }
 
+    private void exportLauncherConfig() {
+        if (gameFolderUri == null) {
+            Toast.makeText(this, "Pilih folder game terlebih dahulu.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            StringBuilder ini = new StringBuilder();
+            ini.append("# Generated by PES2017 Android Launcher\n");
+            ini.append("# Preferences only; runtime support is not integrated yet.\n");
+            ini.append("game_exe=PES2017.exe\n");
+            ini.append("game_arch=x86\n");
+            ini.append("renderer=d3d9-vulkan\n");
+            ini.append("graphics_profile=").append(selectedValue("graphics_profile",
+                    new String[]{"performance", "balanced", "quality"}, 1)).append('\n');
+            ini.append("render_resolution=").append(selectedValue("render_resolution",
+                    new String[]{"auto", "1280x720", "960x540", "854x480"}, 0)).append('\n');
+            ini.append("render_scale=").append(selectedValue("render_scale",
+                    new String[]{"100", "90", "80", "75", "66", "50"}, 0)).append('\n');
+            ini.append("fps_limit=").append(selectedValue("fps_limit",
+                    new String[]{"30", "45", "60", "90"}, 1)).append('\n');
+
+            String rootId = DocumentsContract.getTreeDocumentId(gameFolderUri);
+            Uri rootUri = DocumentsContract.buildDocumentUriUsingTree(gameFolderUri, rootId);
+            Uri configUri = findChildDocument(gameFolderUri, rootId, "pes2017_launcher.ini");
+            if (configUri == null) {
+                configUri = DocumentsContract.createDocument(getContentResolver(), rootUri,
+                        "text/plain", "pes2017_launcher.ini");
+            }
+            if (configUri == null) throw new IOException("Tidak dapat membuat file konfigurasi.");
+            try (OutputStream output = getContentResolver().openOutputStream(configUri, "wt")) {
+                if (output == null) throw new IOException("Folder tidak mengizinkan penulisan.");
+                output.write(ini.toString().getBytes(StandardCharsets.UTF_8));
+                output.flush();
+            }
+            Toast.makeText(this, "pes2017_launcher.ini berhasil diekspor.", Toast.LENGTH_LONG).show();
+        } catch (Exception exception) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Ekspor konfigurasi gagal")
+                    .setMessage(exception.getClass().getSimpleName() + ": " + exception.getMessage()
+                            + "\n\nPastikan folder game memberi izin baca dan tulis.")
+                    .setPositiveButton("OK", null).show();
+        }
+    }
+
+    private String selectedValue(String key, String[] values, int defaultIndex) {
+        int index = preferences.getInt(key, defaultIndex);
+        if (index < 0 || index >= values.length) index = defaultIndex;
+        return values[index];
+    }
+
+    private Uri findChildDocument(Uri treeUri, String parentId, String wantedName) {
+        Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId);
+        String[] projection = {
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME
+        };
+        try (Cursor cursor = getContentResolver().query(childrenUri, projection, null, null, null)) {
+            if (cursor == null) return null;
+            int idIndex = cursor.getColumnIndexOrThrow(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID);
+            int nameIndex = cursor.getColumnIndexOrThrow(
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME);
+            while (cursor.moveToNext()) {
+                if (wantedName.equalsIgnoreCase(cursor.getString(nameIndex))) {
+                    return DocumentsContract.buildDocumentUriUsingTree(
+                            treeUri, cursor.getString(idIndex));
+                }
+            }
+        }
+        return null;
+    }
+
     private static final class ScanResult {
         boolean exeFound;
+        boolean exeValid;
         boolean dt00Found;
         boolean dt10Found;
+        boolean dt00Valid;
+        boolean dt10Valid;
+        String exeDocumentId = "";
+        String dt00DocumentId = "";
+        String dt10DocumentId = "";
         int cpkCount;
         String exePath = "";
         String error;
@@ -388,12 +533,16 @@ public final class MainActivity extends Activity {
         String toDisplayText() {
             if (error != null) return "Gagal membaca folder: " + error;
             StringBuilder text = new StringBuilder();
-            text.append(exeFound ? "✓ PES2017.exe ditemukan" : "✕ PES2017.exe belum ditemukan");
+            text.append(exeFound ? (exeValid ? "✓ PES2017.exe PE32/x86 valid" :
+                    "⚠ PES2017.exe ditemukan, tetapi header PE32/x86 tidak valid") :
+                    "✕ PES2017.exe belum ditemukan");
             if (exeFound) text.append("\n  ").append(exePath);
             text.append("\n").append(cpkCount).append(" file CPK ditemukan");
             if (cpkNames.length() > 0) text.append(": ").append(cpkNames);
-            text.append("\n").append(dt00Found ? "✓ dt00_win.cpk" : "○ dt00_win.cpk belum terdeteksi");
-            text.append("\n").append(dt10Found ? "✓ dt10_win.cpk" : "○ dt10_win.cpk belum terdeteksi");
+            text.append("\n").append(dt00Found ? (dt00Valid ? "✓ dt00_win.cpk valid" :
+                    "⚠ dt00_win.cpk signature salah") : "○ dt00_win.cpk belum terdeteksi");
+            text.append("\n").append(dt10Found ? (dt10Valid ? "✓ dt10_win.cpk valid" :
+                    "⚠ dt10_win.cpk signature salah") : "○ dt10_win.cpk belum terdeteksi");
             return text.toString();
         }
     }
