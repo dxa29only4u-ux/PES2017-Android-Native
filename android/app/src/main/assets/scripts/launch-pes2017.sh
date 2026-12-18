@@ -32,6 +32,8 @@ case "$EXE_PATH" in "$GAME_ROOT"/*) ;; *) fail "Executable berada di luar folder
 [ -f "$PREFIX/opt/hangover-wine/lib/wine/aarch64-windows/libwow64fex.dll" ] || fail "Backend FEX belum terpasang."
 [ -s "$DXVK_DIR/d3d9-x32.dll" ] || fail "DXVK x32 belum terpasang. Jalankan INSTALL RUNTIME."
 [ -s "$DXVK_DIR/d3d9-aarch64.dll" ] || fail "DXVK AArch64 belum terpasang. Jalankan INSTALL RUNTIME."
+[ -s "$DXVK_DIR/dxvk.sha256" ] || fail "Checksum DLL DXVK tidak ditemukan. Jalankan ulang INSTALL RUNTIME."
+(cd "$DXVK_DIR" && sha256sum -c dxvk.sha256) || fail "Verifikasi DLL DXVK gagal. Jalankan ulang INSTALL RUNTIME."
 command -v termux-x11 >/dev/null 2>&1 || fail "Paket termux-x11-nightly belum terpasang."
 
 for CPK_NAME in dt00_win.cpk dt10_win.cpk; do
@@ -81,7 +83,11 @@ install -m 0644 "$DXVK_DIR/d3d9-x32.dll" "$WINEPREFIX/drive_c/windows/syswow64/d
 install -m 0644 "$DXVK_DIR/d3d9-aarch64.dll" "$WINEPREFIX/drive_c/windows/system32/d3d9.dll"
 
 EXE_DIR="$(dirname "$EXE_PATH")"
-printf 'd3d9.maxFrameRate = %s\n' "$FPS_LIMIT" > "$EXE_DIR/dxvk.conf"
+mkdir -p "$DXVK_DIR/logs" "$DXVK_DIR/state-cache"
+printf 'd3d9.maxFrameRate = %s\n' "$FPS_LIMIT" > "$DXVK_DIR/dxvk.conf"
+export DXVK_CONFIG_FILE="$DXVK_DIR/dxvk.conf"
+export DXVK_LOG_PATH="$DXVK_DIR/logs"
+export DXVK_STATE_CACHE_PATH="$DXVK_DIR/state-cache"
 
 say "Menjalankan melalui Hangover-Wine + FEX x86-32 + DXVK D3D9."
 say "Executable: $EXE_PATH"
