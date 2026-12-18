@@ -85,16 +85,12 @@ install -m 0644 "$ARM64_DLL" "$RUNTIME_DIR/d3d9-aarch64.dll"
 printf 'Hangover-Wine=11.16\nFEX=libwow64fex.dll\nDXVK=%s\n' "$DXVK_VERSION" > "$RUNTIME_DIR/runtime-info.txt"
 
 say "Memeriksa Vulkan..."
-if command -v vulkaninfo >/dev/null 2>&1 && vulkaninfo --summary > "$TMP/vulkan-summary.txt" 2>&1; then
-    sed -n '1,45p' "$TMP/vulkan-summary.txt"
-    if ! grep -Eq 'apiVersion[[:space:]]*=[[:space:]]*1\.([3-9]|[1-9][0-9])' "$TMP/vulkan-summary.txt"; then
-        say "PERINGATAN: Ringkasan tidak menunjukkan Vulkan 1.3. DXVK 3.x mungkin tidak dapat berjalan di driver ini."
-    fi
-else
-    say "PERINGATAN: vulkaninfo tidak berhasil. Periksa driver Turnip/Vulkan sebelum menjalankan game."
-fi
+command -v vulkaninfo >/dev/null 2>&1 || fail "vulkaninfo tidak tersedia setelah instalasi. Runtime tidak dinyatakan siap."
+vulkaninfo --summary > "$TMP/vulkan-summary.txt" 2>&1 || fail "vulkaninfo gagal memuat driver Vulkan. Periksa Turnip dan izin perangkat."
+sed -n '1,45p' "$TMP/vulkan-summary.txt"
+grep -Eq 'apiVersion[[:space:]]*=[[:space:]]*1\\.([3-9]|[1-9][0-9])' "$TMP/vulkan-summary.txt" || fail "Driver tidak melaporkan Vulkan 1.3+. DXVK 3.1.1 tidak dapat digunakan dengan aman."
 
-say "Runtime terpasang."
+say "Pemeriksaan prasyarat runtime selesai."
 printf 'Hangover: %s\n' "$WINE"
 printf 'FEX x86-32: %s\n' "$FEX_DLL"
 printf 'DXVK x32 DLL: %s\n' "$RUNTIME_DIR/d3d9-x32.dll"
