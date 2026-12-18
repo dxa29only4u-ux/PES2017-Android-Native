@@ -98,6 +98,11 @@ public class PES2017Fragment extends Fragment {
         statusText.setTextSize(13);
         addSpaced(root, statusText, 18);
 
+        Button refreshButton = new Button(requireContext());
+        refreshButton.setText("Periksa status runtime");
+        addSpaced(root, refreshButton, 6);
+        refreshButton.setOnClickListener(v -> refreshStatus());
+
         TextView warning = new TextView(requireContext());
         warning.setText("Catatan: PES2017.exe adalah program Windows x86 32-bit. Runtime internal ini dibangun dari basis Winlator ARM64. Kompatibilitas backend WOW64 32-bit dan boot PES 2017 masih harus dibuktikan di perangkat target.");
         warning.setTextSize(12);
