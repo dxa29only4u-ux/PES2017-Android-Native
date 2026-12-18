@@ -184,7 +184,7 @@ public final class MainActivity extends Activity {
         return button;
     }
 
-    private Spinner settingRow(String label, String key, String[] options, int defaultIndex) {
+    private LinearLayout settingRow(String label, String key, String[] options, int defaultIndex) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -304,7 +304,7 @@ public final class MainActivity extends Activity {
 
     private void scanDirectory(Uri treeUri, String documentId, String prefix,
             int depth, ScanResult result) {
-        if (depth > 3 || result.cpkCount >= 2 && result.exeFound) return;
+        if (depth > 3 || (result.exeFound && result.dt00Found && result.dt10Found)) return;
         Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId);
         String[] projection = {
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
@@ -346,7 +346,7 @@ public final class MainActivity extends Activity {
                     scanDirectory(treeUri, id, path, depth + 1, result);
                 }
 
-                if (result.exeFound && result.cpkCount >= 2) break;
+                if (result.exeFound && result.dt00Found && result.dt10Found) break;
             }
         }
     }
