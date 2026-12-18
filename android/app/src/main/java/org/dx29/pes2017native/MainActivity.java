@@ -1,119 +1,400 @@
 package org.dx29.pes2017native;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.DocumentsContract;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
+import android.widget.Toast;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.Locale;
 
 public final class MainActivity extends Activity {
-    private static final int REQUEST_OPEN_PE = 1001;
-    private static final int MAX_PE_SIZE = 256 * 1024 * 1024;
+    private static final int REQUEST_GAME_FOLDER = 2001;
+    private static final String PREFS = "pes2017_launcher";
+    private static final String PREF_FOLDER = "game_folder_uri";
 
     static { System.loadLibrary("pesnative"); }
 
     private static native String nativeStatus();
-    private static native String nativeInspectPe(byte[] data);
 
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
-    private Button inspectButton;
-    private TextView resultView;
+    private final int bg = Color.rgb(13, 19, 28);
+    private final int cardBg = Color.rgb(24, 34, 47);
+    private final int accent = Color.rgb(0, 190, 245);
+    private final int mainText = Color.rgb(239, 245, 250);
+    private final int mutedText = Color.rgb(157, 174, 190);
+
+    private SharedPreferences preferences;
+    private Uri gameFolderUri;
+    private TextView folderStatus;
+    private TextView gameStatus;
+    private TextView runtimeStatus;
+    private Button chooseFolderButton;
+    private ScanResult lastScan;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        int padding = (int) (20 * getResources().getDisplayMetrics().density);
-        layout.setPadding(padding, padding, padding, padding);
-
-        TextView status = new TextView(this);
-        status.setText(nativeStatus()
-                + "\n\nThis app inspects PE metadata only. It does not run Windows games.");
-        status.setTextSize(15);
-        layout.addView(status, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        inspectButton = new Button(this);
-        inspectButton.setText("Select PES2017.exe / PE file");
-        inspectButton.setOnClickListener(view -> openPePicker());
-        layout.addView(inspectButton, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        resultView = new TextView(this);
-        resultView.setText("No PE file selected.");
-        resultView.setTextSize(13);
-        resultView.setTextIsSelectable(true);
-        resultView.setTypeface(android.graphics.Typeface.MONOSPACE);
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(resultView);
-        LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.0f);
-        scrollParams.topMargin = padding;
-        layout.addView(scroll, scrollParams);
-
-        setContentView(layout);
+        preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
+        getWindow().setStatusBarColor(Color.rgb(9, 14, 21));
+        getWindow().setNavigationBarColor(Color.rgb(9, 14, 21));
+        buildLauncher();
+        restoreGameFolder();
     }
 
-    private void openPePicker() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("*/*");
-        startActivityForResult(intent, REQUEST_OPEN_PE);
+    private void buildLauncher() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(bg);
+
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(18);
+        page.setPadding(pad, dp(14), pad, dp(22));
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(dp(4), dp(4), dp(4), dp(14));
+
+        TextView eyebrow = text("ANDROID ARM64  /  EXPERIMENTAL PORT", 11, accent, true);
+        eyebrow.setLetterSpacing(0.08f);
+        header.addView(eyebrow);
+
+        TextView title = text("PES 2017", 31, mainText, true);
+        title.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
+        header.addView(title);
+
+        TextView subtitle = text("GAME LAUNCHER", 13, mutedText, true);
+        subtitle.setLetterSpacing(0.16f);
+        header.addView(subtitle);
+        page.addView(header);
+
+        LinearLayout gameCard = card();
+        gameCard.addView(sectionTitle("01  /  GAME FILES"));
+        folderStatus = text("Folder game belum dipilih.", 13, mutedText, false);
+        folderStatus.setPadding(0, dp(7), 0, dp(9));
+        gameCard.addView(folderStatus);
+
+        chooseFolderButton = actionButton("PILIH FOLDER PES 2017", true);
+        chooseFolderButton.setOnClickListener(v -> openFolderPicker());
+        gameCard.addView(chooseFolderButton);
+
+        gameStatus = text("Belum ada pemeriksaan file game.", 12, mutedText, false);
+        gameStatus.setPadding(0, dp(10), 0, 0);
+        gameCard.addView(gameStatus);
+        page.addView(gameCard, cardParams());
+
+        LinearLayout settingsCard = card();
+        settingsCard.addView(sectionTitle("02  /  GRAPHICS SETTINGS"));
+        settingsCard.addView(settingRow("Graphics profile", "graphics_profile",
+                new String[]{"Performance", "Balanced", "Quality"}, 1));
+        settingsCard.addView(settingRow("Render resolution", "render_resolution",
+                new String[]{"Auto / device", "1280 × 720", "960 × 540", "854 × 480"}, 0));
+        settingsCard.addView(settingRow("Render scale", "render_scale",
+                new String[]{"100%", "90%", "80%", "75%", "66%", "50%"}, 0));
+        settingsCard.addView(settingRow("FPS limit", "fps_limit",
+                new String[]{"30 FPS", "45 FPS", "60 FPS", "90 FPS"}, 1));
+        TextView settingsNote = text(
+                "Setelan disimpan di perangkat. Efek ke game baru aktif setelah runtime kompatibilitas terintegrasi.",
+                11, mutedText, false);
+        settingsNote.setPadding(0, dp(10), 0, 0);
+        settingsCard.addView(settingsNote);
+        page.addView(settingsCard, cardParams());
+
+        LinearLayout launchCard = card();
+        launchCard.addView(sectionTitle("03  /  START GAME"));
+        runtimeStatus = text(
+                "Runtime Windows x86 belum tersedia. Launcher saat ini belum dapat mengeksekusi PES2017.exe.",
+                13, mutedText, false);
+        runtimeStatus.setPadding(0, dp(8), 0, dp(12));
+        launchCard.addView(runtimeStatus);
+
+        Button launchButton = actionButton("JALANKAN PES 2017", true);
+        launchButton.setOnClickListener(v -> requestLaunch());
+        launchCard.addView(launchButton);
+
+        TextView buildInfo = text(nativeStatus(), 10, mutedText, false);
+        buildInfo.setPadding(0, dp(12), 0, 0);
+        launchCard.addView(buildInfo);
+        page.addView(launchCard, cardParams());
+
+        TextView footer = text("PES2017 ANDROID NATIVE  •  DEVELOPMENT BUILD", 10,
+                mutedText, true);
+        footer.setGravity(Gravity.CENTER);
+        footer.setPadding(0, dp(10), 0, 0);
+        page.addView(footer);
+
+        scroll.addView(page);
+        setContentView(scroll);
+    }
+
+    private LinearLayout card() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(dp(16), dp(15), dp(16), dp(16));
+        layout.setBackground(roundRect(cardBg, dp(15), Color.rgb(39, 55, 72)));
+        return layout;
+    }
+
+    private LinearLayout.LayoutParams cardParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.bottomMargin = dp(13);
+        return params;
+    }
+
+    private TextView sectionTitle(String value) {
+        TextView view = text(value, 12, accent, true);
+        view.setLetterSpacing(0.09f);
+        return view;
+    }
+
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        if (bold) view.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        return view;
+    }
+
+    private Button actionButton(String label, boolean primary) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setTextSize(12);
+        button.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        button.setTextColor(primary ? Color.rgb(5, 18, 27) : mainText);
+        button.setAllCaps(false);
+        button.setPadding(dp(12), dp(8), dp(12), dp(8));
+        button.setBackground(roundRect(primary ? accent : cardBg, dp(10), accent));
+        return button;
+    }
+
+    private Spinner settingRow(String label, String key, String[] options, int defaultIndex) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(7), 0, dp(5));
+
+        TextView name = text(label, 13, mainText, false);
+        row.addView(name, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+
+        Spinner spinner = new Spinner(this);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, options);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinner.setAdapter(adapter);
+
+        int selected = preferences.getInt(key, defaultIndex);
+        if (selected < 0 || selected >= options.length) selected = defaultIndex;
+        spinner.setSelection(selected);
+        spinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent,
+                    View view, int position, long id) {
+                preferences.edit().putInt(key, position).apply();
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+        });
+        row.addView(spinner, new LinearLayout.LayoutParams(dp(160),
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        return spinnerWithLabel(row);
+    }
+
+    private LinearLayout spinnerWithLabel(LinearLayout row) {
+        LinearLayout wrapper = new LinearLayout(this);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+        wrapper.addView(row);
+        View line = new View(this);
+        line.setBackgroundColor(Color.rgb(48, 65, 83));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        params.topMargin = dp(4);
+        wrapper.addView(line, params);
+        return wrapper;
+    }
+
+    private GradientDrawable roundRect(int color, int radius, int strokeColor) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(radius);
+        drawable.setStroke(dp(1), strokeColor);
+        return drawable;
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private void openFolderPicker() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(intent, REQUEST_GAME_FOLDER);
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQUEST_OPEN_PE || resultCode != RESULT_OK
-                || data == null || data.getData() == null) {
+        if (requestCode != REQUEST_GAME_FOLDER || resultCode != RESULT_OK
+                || data == null || data.getData() == null) return;
+
+        Uri uri = data.getData();
+        try {
+            int flags = data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION;
+            getContentResolver().takePersistableUriPermission(uri, flags);
+            gameFolderUri = uri;
+            preferences.edit().putString(PREF_FOLDER, uri.toString()).apply();
+            scanAndDisplayFolder();
+        } catch (SecurityException exception) {
+            folderStatus.setText("Akses folder ditolak: " + exception.getMessage());
+        }
+    }
+
+    private void restoreGameFolder() {
+        String saved = preferences.getString(PREF_FOLDER, null);
+        if (saved == null) return;
+        try {
+            gameFolderUri = Uri.parse(saved);
+            scanAndDisplayFolder();
+        } catch (RuntimeException exception) {
+            gameFolderUri = null;
+            folderStatus.setText("Folder tersimpan tidak dapat dibuka. Pilih ulang folder game.");
+        }
+    }
+
+    private void scanAndDisplayFolder() {
+        if (gameFolderUri == null) return;
+        chooseFolderButton.setEnabled(false);
+        folderStatus.setText("Memeriksa folder game...");
+        new Thread(() -> {
+            ScanResult result = scanGameFolder(gameFolderUri);
+            runOnUiThread(() -> {
+                lastScan = result;
+                chooseFolderButton.setEnabled(true);
+                folderStatus.setText("Folder game terhubung.");
+                gameStatus.setText(result.toDisplayText());
+            });
+        }, "pes-folder-scan").start();
+    }
+
+    private ScanResult scanGameFolder(Uri treeUri) {
+        ScanResult result = new ScanResult();
+        try {
+            String rootId = DocumentsContract.getTreeDocumentId(treeUri);
+            scanDirectory(treeUri, rootId, "", 0, result);
+        } catch (Exception exception) {
+            result.error = exception.getClass().getSimpleName() + ": " + exception.getMessage();
+        }
+        return result;
+    }
+
+    private void scanDirectory(Uri treeUri, String documentId, String prefix,
+            int depth, ScanResult result) {
+        if (depth > 3 || result.cpkCount >= 2 && result.exeFound) return;
+        Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId);
+        String[] projection = {
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+        };
+
+        try (Cursor cursor = getContentResolver().query(
+                childrenUri, projection, null, null, null)) {
+            if (cursor == null) return;
+            int idIndex = cursor.getColumnIndexOrThrow(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID);
+            int nameIndex = cursor.getColumnIndexOrThrow(
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME);
+            int mimeIndex = cursor.getColumnIndexOrThrow(
+                    DocumentsContract.Document.COLUMN_MIME_TYPE);
+
+            while (cursor.moveToNext()) {
+                String id = cursor.getString(idIndex);
+                String name = cursor.getString(nameIndex);
+                String mime = cursor.getString(mimeIndex);
+                if (name == null) continue;
+
+                String lower = name.toLowerCase(Locale.ROOT);
+                String path = prefix.isEmpty() ? name : prefix + "/" + name;
+                if ("pes2017.exe".equals(lower)) {
+                    result.exeFound = true;
+                    result.exePath = path;
+                } else if (lower.endsWith(".cpk")) {
+                    result.cpkCount++;
+                    if ("dt00_win.cpk".equals(lower)) result.dt00Found = true;
+                    if ("dt10_win.cpk".equals(lower)) result.dt10Found = true;
+                    if (result.cpkNames.length() < 180) {
+                        if (result.cpkNames.length() > 0) result.cpkNames.append(", ");
+                        result.cpkNames.append(name);
+                    }
+                } else if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)
+                        && depth < 3) {
+                    scanDirectory(treeUri, id, path, depth + 1, result);
+                }
+
+                if (result.exeFound && result.cpkCount >= 2) break;
+            }
+        }
+    }
+
+    private void requestLaunch() {
+        if (gameFolderUri == null) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Folder game belum dipilih")
+                    .setMessage("Pilih folder instalasi PES 2017 terlebih dahulu.")
+                    .setPositiveButton("OK", null).show();
             return;
         }
 
-        Uri uri = data.getData();
-        inspectButton.setEnabled(false);
-        resultView.setText("Reading and inspecting PE file...");
+        if (lastScan == null || !lastScan.exeFound || lastScan.cpkCount == 0) {
+            scanAndDisplayFolder();
+            new AlertDialog.Builder(this)
+                    .setTitle("Data game belum lengkap")
+                    .setMessage("Launcher belum menemukan PES2017.exe dan file CPK yang dibutuhkan pada folder terpilih.")
+                    .setPositiveButton("OK", null).show();
+            return;
+        }
 
-        executor.execute(() -> {
-            try (InputStream input = getContentResolver().openInputStream(uri);
-                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-                if (input == null) {
-                    throw new IOException("Unable to open selected document.");
-                }
-                byte[] buffer = new byte[64 * 1024];
-                int total = 0;
-                int count;
-                while ((count = input.read(buffer)) != -1) {
-                    total += count;
-                    if (total > MAX_PE_SIZE) {
-                        throw new IOException("File exceeds the 256 MiB inspection limit.");
-                    }
-                    output.write(buffer, 0, count);
-                }
-
-                String report = nativeInspectPe(output.toByteArray());
-                runOnUiThread(() -> resultView.setText(report));
-            } catch (IOException exception) {
-                runOnUiThread(() -> resultView.setText(
-                        "Unable to inspect file: " + exception.getMessage()));
-            } finally {
-                runOnUiThread(() -> inspectButton.setEnabled(true));
-            }
-        });
+        new AlertDialog.Builder(this)
+                .setTitle("Runtime belum terintegrasi")
+                .setMessage("Folder game terdeteksi. Namun PES 2017 adalah executable Windows x86. Runtime CPU x86, Win32/CRT, dan jalur grafis D3D9 ke Vulkan belum tersedia di build ini, jadi game belum dapat dijalankan. Pengaturan launcher sudah tersimpan.")
+                .setPositiveButton("Mengerti", null)
+                .show();
     }
 
-    @Override protected void onDestroy() {
-        executor.shutdownNow();
-        super.onDestroy();
+    private static final class ScanResult {
+        boolean exeFound;
+        boolean dt00Found;
+        boolean dt10Found;
+        int cpkCount;
+        String exePath = "";
+        String error;
+        final StringBuilder cpkNames = new StringBuilder();
+
+        String toDisplayText() {
+            if (error != null) return "Gagal membaca folder: " + error;
+            StringBuilder text = new StringBuilder();
+            text.append(exeFound ? "✓ PES2017.exe ditemukan" : "✕ PES2017.exe belum ditemukan");
+            if (exeFound) text.append("\n  ").append(exePath);
+            text.append("\n").append(cpkCount).append(" file CPK ditemukan");
+            if (cpkNames.length() > 0) text.append(": ").append(cpkNames);
+            text.append("\n").append(dt00Found ? "✓ dt00_win.cpk" : "○ dt00_win.cpk belum terdeteksi");
+            text.append("\n").append(dt10Found ? "✓ dt10_win.cpk" : "○ dt10_win.cpk belum terdeteksi");
+            return text.toString();
+        }
     }
 }
