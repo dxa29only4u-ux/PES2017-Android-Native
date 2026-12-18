@@ -8,7 +8,7 @@
 - [x] Validate dt00_win.cpk and dt10_win.cpk CPK signatures.
 - [x] Save graphics profile, render-resolution, render-scale and FPS preferences.
 - [x] Export preferences to pes2017_launcher.ini.
-- [x] Add Termux RUN_COMMAND bridge and manifest permission declarations.
+- [x] Add Termux RUN_COMMAND bridge, manifest permission declarations, and returned command exit status.
 - [x] Add Hangover-Wine/FEX i386 + DXVK D3D9 runtime installer script.
 - [x] Add launch script with path, CPK and Vulkan preflight checks.
 - [x] Add CI syntax checks for runtime scripts.
