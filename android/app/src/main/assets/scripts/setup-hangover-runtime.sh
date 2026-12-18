@@ -30,7 +30,9 @@ pkg install -y \
     vulkan-tools \
     pulseaudio \
     curl \
-    zstd
+    zstd \
+    coreutils \
+    findutils
 
 WINE="$PREFIX/opt/hangover-wine/bin/wine"
 FEX_DLL="$PREFIX/opt/hangover-wine/lib/wine/aarch64-windows/libwow64fex.dll"
