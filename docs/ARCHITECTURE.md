@@ -19,9 +19,9 @@ The launcher uses a Termux-hosted compatibility runtime rather than claiming the
 - Recursive EXE/CPK scan; checks MZ/PE signature, x86 machine, PE32 optional header and CPK signature.
 - Saved graphics profile, render resolution, render scale and FPS cap.
 - Config export to `pes2017_launcher.ini`.
-- Termux RUN_COMMAND integration with a dedicated permission and package visibility declarations.
-- Runtime setup script pins DXVK 3.1.1 assets and verifies SHA-256.
-- Launch script validates path, CPK headers, runtime DLL files and a Vulkan 1.3 version string before starting Hangover-Wine.
+- Termux RUN_COMMAND integration with a dedicated permission, package visibility declarations, and a one-shot PendingIntent result receiver that stores command exit status.
+- Runtime setup script pins DXVK 3.1.1 assets, verifies SHA-256 and PE machine types, records installed DLL hashes, and enforces a Vulkan 1.3 preflight.
+- Launch script validates path, CPK headers, runtime DLL file hashes and a Vulkan 1.3 version string before starting Hangover-Wine. DXVK config/log/cache paths stay under Termux's runtime directory.
 
 ## Active vs saved settings
 - FPS cap is passed to DXVK through `d3d9.maxFrameRate`.
