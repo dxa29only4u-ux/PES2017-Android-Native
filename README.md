@@ -1,28 +1,39 @@
 # PES 2017 Android Launcher
 
-Experimental ARM64 Android launcher and compatibility-runtime research project for a legally obtained PES 2017 Windows installation.
+Experimental Android ARM64 launcher with a Termux-based Windows x86 compatibility-runtime bridge for a legally obtained PES 2017 installation.
 
-> **Current build:** launcher utility v0.3.0. It stores a selected game folder, validates the PES executable as PE32/x86, checks the CPK signatures for `dt00_win.cpk` and `dt10_win.cpk`, saves graphics/FPS preferences, and exports `pes2017_launcher.ini` to the game folder. It **cannot launch the Windows game yet** because the x86 execution and Win32 compatibility runtime is not integrated.
+> **Current build:** v0.4.0. The launcher validates the game executable and core CPK headers, provides graphics/FPS controls, installs a Hangover-Wine/FEX/DXVK runtime in Termux, and sends the game launch command through Termux's documented RUN_COMMAND API. This is a compatibility-layer route, not a static native ARM64 recompilation of PES 2017.
 
 ## Launcher features
-- Android Storage Access Framework folder picker with persisted read/write grants where the folder provider supports them.
-- Recursive scan for `PES2017.exe` and CPK archives.
-- Header validation: MZ + PE signature, x86 machine type, PE32 optional-header magic, and CPK signature.
-- Saved graphics profile, render resolution, render scale, and FPS limit preferences.
-- Export of `pes2017_launcher.ini` into the selected game folder.
-- Explicit launch gate that explains the missing runtime instead of pretending the game has started.
-- ARM64 JNI shell and native PE metadata inspection module retained for development.
+- Android Storage Access Framework folder picker with persisted folder access.
+- Recursive search for `PES2017.exe`, `dt00_win.cpk`, and `dt10_win.cpk`.
+- Validation of MZ/PE signature, PE32/x86 machine and optional-header type, and CPK signatures.
+- Saved graphics profile, render resolution, render scale, and FPS limit.
+- Export of `pes2017_launcher.ini` to the selected folder.
+- One-tap Termux runtime installer for Hangover-Wine, Hangover FEX i386 backend, Termux:X11 companion package, Turnip/Vulkan tools, and DXVK D3D9.
+- Launch bridge through Termux RUN_COMMAND, using an explicit user-granted permission.
+- Launch script validates executable path, game CPKs, runtime files, and Vulkan version before invoking Wine.
 
-## What the settings do today
-Graphics options are saved as preferences and exported to `pes2017_launcher.ini`. They are not yet consumed by a game runtime and therefore do not change in-game rendering in this version. The generated file is an integration interface for a future runtime, not evidence that the options already work in-game.
+## Runtime architecture
+`PES2017.exe` is a 32-bit x86 Windows executable. The compatibility route is:
 
-## Runtime status
-The inspected PES 2017 executable is a 32-bit x86 Windows PE, while this app is an ARM64 Android process. A playable port still requires an x86 execution/translation layer, a Win32/CRT loader and API implementation, process/thread/memory/exception handling, and graphics/audio/input integration. Box64's standard execution path targets x86-64; its Box32 support is still experimental. Simply packaging Box64 does not provide a proven PES 2017 x86 runtime.
+`PES2017.exe → Hangover-Wine WoW64 → FEX i386 backend → DXVK D3D9 → Vulkan/Turnip → Android GPU`
 
-The PES 2013 Moderno APK is a useful technical reference for a bundled PC32/QEMU-derived compatibility approach, but its runtime has not been integrated into this project, and compatibility with PES 2017 is unproven.
+The Android APK does not bundle Wine, FEX, DXVK, or the game. It installs the runtime in the user's Termux environment and uses Termux:X11 as the display server. Termux and the separate Termux:X11 Android APK are required.
+
+See [Termux runtime setup and limitations](docs/TERMUX-RUNTIME.md) before use.
+
+## Settings that are active
+- **FPS limit:** passed to DXVK as `d3d9.maxFrameRate` when the launch script starts.
+- **Graphics profile, render resolution, render scale:** saved and exported, but not yet consumed by the runtime. They do not currently change the game's internal rendering settings.
+
+## Current verification boundary
+The Android launcher build and shell-script syntax are checked in CI. The runtime scripts pin and verify DXVK downloads by SHA-256. These checks do **not** constitute a successful PES 2017 boot.
+
+No reproducible in-game boot has yet been verified on the target Android device. DXVK needs a Vulkan 1.3 driver with required features, and actual compatibility with the user's D3D9, D3DX9, input, audio, CRT, Steam-related and game-specific code paths still needs on-device testing. Steam/copy protection is not bypassed.
 
 ## Build
-Open the `android/` directory in Android Studio, or run the GitHub Actions workflow. The workflow builds an `arm64-v8a` debug APK.
+Open the `android/` directory in Android Studio, or run the GitHub Actions workflow. The workflow builds an `arm64-v8a` debug APK and validates the Termux scripts with `bash -n`.
 
 ## Legal and distribution boundary
-This repository does not distribute PES 2017 executables, game assets, cracks, or proprietary third-party runtime binaries. Select only game files you are legally entitled to use.
+This repository does not distribute PES 2017 executables, game assets, cracks, Steam DLLs, or proprietary runtime binaries. Use only game files you are legally entitled to use.
