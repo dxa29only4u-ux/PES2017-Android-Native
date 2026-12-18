@@ -37,9 +37,17 @@ pkg install -y \
     findutils
 
 WINE="$PREFIX/opt/hangover-wine/bin/wine"
-FEX_DLL="$PREFIX/opt/hangover-wine/lib/wine/aarch64-windows/libwow64fex.dll"
+WINEBOOT="$PREFIX/opt/hangover-wine/bin/wineboot"
+EMULATOR_DIR="$PREFIX/opt/hangover-wine/lib/wine/aarch64-windows"
+FEX_DLL="$EMULATOR_DIR/libwow64fex.dll"
+ARM64EC_DLL="$EMULATOR_DIR/libarm64ecfex.dll"
+BOX64_DLL="$EMULATOR_DIR/wowbox64.dll"
 [ -x "$WINE" ] || fail "Hangover-Wine tidak ditemukan di $WINE. Cek hasil pkg install."
-[ -f "$FEX_DLL" ] || fail "Backend FEX 32-bit tidak ditemukan: $FEX_DLL"
+[ -x "$WINEBOOT" ] || fail "wineboot Hangover tidak ditemukan di $WINEBOOT."
+[ -f "$FEX_DLL" ] || fail "Backend FEX i386 tidak ditemukan: $FEX_DLL"
+[ -f "$ARM64EC_DLL" ] || fail "Backend ARM64EC FEX tidak ditemukan: $ARM64EC_DLL"
+[ -f "$BOX64_DLL" ] || fail "Backend Box64 WoW64 tidak ditemukan: $BOX64_DLL"
+HODLL=libwow64fex.dll "$WINE" --version
 
 say "Meminta izin akses shared storage Termux..."
 if command -v termux-setup-storage >/dev/null 2>&1; then
