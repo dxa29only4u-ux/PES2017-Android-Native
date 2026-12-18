@@ -14,7 +14,7 @@ Hangover documents `HODLL=libwow64fex.dll` for i386 emulation and the DXVK DLL p
 - https://github.com/AndreRH/hangover
 - https://github.com/doitsujin/dxvk
 
-The installer downloads pinned DXVK 3.1.1 assets and verifies SHA-256 before extracting either DLL. It does not download or bundle any PES executable, CPK archive, Steam DLL, crack, or third-party game file.
+The installer downloads pinned DXVK 3.1.1 assets, verifies SHA-256 and the PE machine type of each DLL before extracting either DLL, and stops unless `vulkaninfo` reports Vulkan 1.3 or newer. The launcher receives the Termux command's exit code and stores its last result. It does not download or bundle any PES executable, CPK archive, Steam DLL, crack, or third-party game file.
 
 ## Prerequisites
 
