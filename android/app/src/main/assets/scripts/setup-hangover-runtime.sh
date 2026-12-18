@@ -91,6 +91,10 @@ ARM64_MACHINE="$(pe_machine "$ARM64_DLL")" || fail "Header PE DXVK AArch64 tidak
 
 install -m 0644 "$X32_DLL" "$RUNTIME_DIR/d3d9-x32.dll"
 install -m 0644 "$ARM64_DLL" "$RUNTIME_DIR/d3d9-aarch64.dll"
+(
+    cd "$RUNTIME_DIR"
+    sha256sum d3d9-x32.dll d3d9-aarch64.dll > dxvk.sha256
+)
 printf 'Hangover-Wine=11.16\nFEX=libwow64fex.dll\nDXVK=%s\n' "$DXVK_VERSION" > "$RUNTIME_DIR/runtime-info.txt"
 
 say "Memeriksa Vulkan..."
