@@ -193,9 +193,10 @@ public class PES2017Fragment extends Fragment {
         RootFS rootFS = RootFS.find(requireContext());
         if (!rootFS.isValid()) return false;
         File root = rootFS.getRootDir();
-        File box64 = new File(root, "usr/local/bin/box64");
+        // Box64 is extracted by Winlator's GuestProgramLauncherComponent immediately
+        // before the first Wine process is executed, so it is not a precondition here.
         File wine = new File(root, "opt/wine/bin/wine");
-        return box64.isFile() && wine.isFile();
+        return wine.isFile();
     }
 
     private void launchGame() {
