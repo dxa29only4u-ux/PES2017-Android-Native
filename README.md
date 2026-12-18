@@ -11,8 +11,9 @@ Experimental Android ARM64 launcher with a Termux-based Windows x86 compatibilit
 - Saved graphics profile, render resolution, render scale, and FPS limit.
 - Export of `pes2017_launcher.ini` to the selected folder.
 - One-tap Termux runtime installer for Hangover-Wine, Hangover FEX i386 backend, Termux:X11 companion package, Turnip/Vulkan tools, and DXVK D3D9.
-- Launch bridge through Termux RUN_COMMAND, using an explicit user-granted permission.
-- Launch script validates executable path, game CPKs, runtime files, and Vulkan version before invoking Wine.
+- Launch bridge through Termux RUN_COMMAND with explicit user-granted permission and returned command exit status.
+- Launch script validates executable path, game CPKs, runtime files, DLL hashes, and Vulkan version before invoking Wine.
+- DXVK configuration, log files, and state cache are kept under the Termux runtime directory; game files and existing `dxvk.conf` are not overwritten by the launcher.
 
 ## Runtime architecture
 `PES2017.exe` is a 32-bit x86 Windows executable. The compatibility route is:
