@@ -1,0 +1,82 @@
+name: PES 2017 Standalone Android ARM64
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - "standalone/**"
+      - ".github/workflows/standalone-android.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pes2017-standalone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout launcher project
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned Winlator Android engine
+        uses: actions/checkout@v4
+        with:
+          repository: brunodev85/winlator-app
+          ref: dce5d3f6486ad36981ec0d74e780f99e5a0a4530
+          path: winlator-app
+          submodules: recursive
+
+      - name: Apply PES 2017 standalone shell
+        run: |
+          python3 standalone/patch_winlator.py winlator-app
+          test -s winlator-app/app/src/main/assets/rootfs.tzst
+          test -s winlator-app/app/src/main/assets/container_pattern.tzst
+          test -s winlator-app/app/src/main/assets/box64/box64-0.4.4.tzst
+          test -s winlator-app/app/src/main/assets/dxwrapper/dxvk-2.4.1.tzst
+          du -h winlator-app/app/src/main/assets/rootfs.tzst winlator-app/app/src/main/assets/container_pattern.tzst
+
+      - name: Test launcher patch
+        run: python3 -m unittest discover -s standalone/tests -v
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK and NDK
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager not found"
+            exit 1
+          fi
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "ndk;24.0.8215888" "cmake;3.22.1"
+
+      - name: Build standalone debug APK
+        working-directory: winlator-app
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+          ls -lh app/build/outputs/apk/debug/*.apk
+
+      - name: Upload standalone APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PES2017-Standalone-ARM64-experimental
+          path: winlator-app/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
