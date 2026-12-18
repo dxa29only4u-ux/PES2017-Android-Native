@@ -538,10 +538,11 @@ public final class MainActivity extends Activity {
         String fps = selectedValue("fps_limit",
                 new String[]{"30", "45", "60", "90"}, 1);
         runtimeStatus.setText("Menyiapkan Termux:X11 dan mengirim perintah Hangover ke Termux...");
-        sendTermuxScriptFromAssets(TERMUX_ASSET_LAUNCH,
+        boolean commandSent = sendTermuxScriptFromAssets(TERMUX_ASSET_LAUNCH,
                 new String[]{"-s", "--", gameRoot, lastScan.exePath, fps},
                 "Run PES 2017",
                 "Run PES 2017 through Hangover-Wine (i386 FEX) and DXVK D3D9.");
+        if (!commandSent) return;
         try {
             startActivity(x11Intent);
         } catch (RuntimeException exception) {
@@ -646,7 +647,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void sendTermuxScriptFromAssets(String assetPath, String[] arguments,
+    private boolean sendTermuxScriptFromAssets(String assetPath, String[] arguments,
             String label, String description) {
         try {
             String script = readAssetScript(assetPath);
@@ -662,7 +663,7 @@ public final class MainActivity extends Activity {
             intent.putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", label);
             intent.putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION", description);
 
-            int requestCode = (int) (System.currentTimeMillis() & 0x7fffffff);
+            int requestCode = (int) (System.nanoTime() & 0x7fffffff);
             Intent resultIntent = new Intent(this, TermuxResultReceiver.class);
             resultIntent.putExtra("pes_launcher_label", label);
             int pendingFlags = PendingIntent.FLAG_ONE_SHOT;
@@ -676,11 +677,14 @@ public final class MainActivity extends Activity {
             startService(intent);
             runtimeStatus.setText("Perintah dikirim ke Termux. Pantau sesi Termux sampai script selesai; status ini belum berarti runtime berhasil.");
             Toast.makeText(this, "Perintah dikirim ke Termux.", Toast.LENGTH_LONG).show();
+            return true;
         } catch (SecurityException exception) {
             showError("Termux menolak RUN_COMMAND. Periksa izin khusus launcher dan allow-external-apps=true di Termux.\n\n" + exception.getMessage());
+            return false;
         } catch (Exception exception) {
             showError("Gagal mengirim perintah ke Termux: "
                     + exception.getClass().getSimpleName() + ": " + exception.getMessage());
+            return false;
         }
     }
 
