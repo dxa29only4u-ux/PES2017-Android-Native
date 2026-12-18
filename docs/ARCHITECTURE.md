@@ -1,21 +1,43 @@
 # Architecture and technical boundaries
 
-## Intended execution model
-The target is an Android ARM64 process containing translated game code and native compatibility subsystems. This is not a Windows emulator or a Wine/Box64 wrapper.
+## Target executable
+The inspected PES 2017 executable is PE32/x86 (Windows GUI). Its imports include D3D9/D3DX9, DirectInput/XInput, DirectSound/WinMM, MSVC 2010 runtime, and Steam-related APIs. The Android host process is ARM64.
 
-## Current implementation
-1. **PE inspection** — Python and portable C++ code inspect PE32/PE32+ headers, section metadata, and ordinary import descriptors/thunks. The Android shell can select a PE file through the Storage Access Framework and display this report. The selected file is never executed.
-2. **x86 analysis and lifting** — not implemented. It requires the exact target executable to identify instruction coverage, control flow, x87/SSE use, and indirect control flow.
-3. **Runtime/ABI** — not implemented. The subset of Win32, CRT, memory, exception, TLS, synchronization, and loader behavior must be derived from observed imports and runtime behavior.
-4. **Graphics** — not selected. Determine the actual graphics API from imports and runtime traces; do not assume D3D9/D3D11.
-5. **Audio/input/filesystem** — not implemented. Determine required APIs and data access patterns from the target build.
-6. **Android integration** — NDK/JNI ARM64 shell and PE inspection UI are present. This does not yet host translated game code.
+## Current execution route
+The launcher uses a Termux-hosted compatibility runtime rather than claiming the game has been statically ported to ARM64:
 
-## Key engineering risks
-- x86 instruction coverage, x87/SSE semantics, self-modifying code, indirect branches, and exception unwinding.
-- Win32 callbacks, COM interfaces, thread scheduling, TLS, and synchronization semantics.
-- GPU API compatibility, shader translation, resource formats, and frame pacing.
-- Exact executable version and dependencies materially affect the implementation.
+1. **Android launcher** — validates the EXE and CPK headers, saves graphics/FPS preferences, and requests the Termux runtime or launch script using the official RUN_COMMAND service.
+2. **Termux environment** — installs Hangover-Wine 11.16 and its emulator components, including the FEX i386 backend.
+3. **x86-32 execution** — Hangover uses WoW64 and `HODLL=libwow64fex.dll` to emulate the 32-bit Windows application on ARM64.
+4. **Graphics** — DXVK D3D9 is installed with x32 DLL in `syswow64` and AArch64 DLL in `system32`; DXVK translates D3D9 to Vulkan.
+5. **Display/audio** — Termux:X11 provides the X server; PulseAudio is started for the Wine session; input compatibility remains to be verified.
+6. **Game data** — the game remains in the user's selected internal shared-storage folder. The launcher never repacks or modifies EXE/CPK files.
 
-## Rule
-Every game-specific conclusion must be backed by inspection of the user's own executable or reproducible runtime evidence. The current repository contains general-purpose scaffolding and a PE inspection utility only.
+## Implemented in repository
+- Python and C++ PE metadata inspection.
+- Android ARM64 launcher UI and persistent primary shared-storage folder selection.
+- Recursive EXE/CPK scan; checks MZ/PE signature, x86 machine, PE32 optional header and CPK signature.
+- Saved graphics profile, render resolution, render scale and FPS cap.
+- Config export to `pes2017_launcher.ini`.
+- Termux RUN_COMMAND integration with a dedicated permission and package visibility declarations.
+- Runtime setup script pins DXVK 3.1.1 assets and verifies SHA-256.
+- Launch script validates path, CPK headers, runtime DLL files and a Vulkan 1.3 version string before starting Hangover-Wine.
+
+## Active vs saved settings
+- FPS cap is passed to DXVK through `d3d9.maxFrameRate`.
+- Graphics profile, render resolution and render scale are currently only stored/exported. No verified runtime mapping applies them to PES 2017 yet.
+
+## Not yet proven
+- A successful PES 2017 boot on the target Android device.
+- Vulkan extension/feature compatibility and stable DXVK device creation on the target driver.
+- Full D3DX9, MSVC 2010 CRT, DInput/XInput, DirectSound/WinMM, threading, TLS, memory and exception behavior.
+- Steam-related startup behavior and any copy-protection requirements. DRM is not bypassed.
+- Controller mapping, audio behavior, frame pacing, resolution scaling and in-game stability.
+
+A passing CI build only proves that the Android launcher and script syntax compile. A playable status requires a reproducible boot and in-game test on the target device.
+
+## References
+- [Hangover](https://github.com/AndreRH/hangover)
+- [Termux RUN_COMMAND API](https://github.com/termux/termux-app/wiki/RUN_COMMAND-Intent)
+- [Termux:X11](https://github.com/termux/termux-x11)
+- [DXVK configuration](https://github.com/doitsujin/dxvk/blob/master/dxvk.conf)
