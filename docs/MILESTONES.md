@@ -2,19 +2,21 @@
 
 - [x] Initialize repository and Android ARM64/JNI skeleton.
 - [x] Add Python PE header/section/import inspection utility.
-- [x] Add portable C++ PE32/PE32+ header and section parser.
-- [x] Parse ordinary import modules, imported names, and ordinal imports.
-- [x] Add launcher UI with persistent game-folder access and recursive EXE/CPK discovery.
-- [x] Validate PES2017.exe MZ/PE signature, PE32 optional header, and x86 machine type.
+- [x] Add portable C++ PE32/PE32+ metadata parser and tests.
+- [x] Add launcher UI with persisted game-folder access.
+- [x] Validate PES2017.exe MZ/PE signature, PE32 optional header and x86 machine type.
 - [x] Validate dt00_win.cpk and dt10_win.cpk CPK signatures.
-- [x] Add saved graphics profile, render-resolution, render-scale, and FPS preferences.
-- [x] Export launcher preferences to pes2017_launcher.ini in the selected game folder.
-- [x] Add a launch gate that reports the missing Windows x86 runtime instead of invoking a non-existent runner.
-- [x] Add Python/C++ tests and Android debug APK CI.
-- [ ] Connect saved launcher preferences to a real renderer/runtime.
-- [ ] Integrate and validate an ARM64-hosted x86 execution layer for 32-bit Windows applications.
-- [ ] Implement the required Win32/CRT loader, APIs, memory, threading, TLS, and exception behavior.
-- [ ] Establish graphics/audio/input compatibility for the exact PES 2017 executable.
-- [ ] Reach first reproducible game boot, then profile and optimize.
+- [x] Save graphics profile, render-resolution, render-scale and FPS preferences.
+- [x] Export preferences to pes2017_launcher.ini.
+- [x] Add Termux RUN_COMMAND bridge and manifest permission declarations.
+- [x] Add Hangover-Wine/FEX i386 + DXVK D3D9 runtime installer script.
+- [x] Add launch script with path, CPK and Vulkan preflight checks.
+- [x] Add CI syntax checks for runtime scripts.
+- [ ] Confirm a clean Hangover runtime installation on the target phone.
+- [ ] Confirm Vulkan 1.3 feature support and DXVK D3D9 device creation on the target phone.
+- [ ] Boot the exact PES 2017 executable to the main menu on-device.
+- [ ] Validate game input, audio, CPK/data access, and session stability.
+- [ ] Apply render-resolution/render-scale settings through an actual runtime mechanism.
+- [ ] Benchmark frame pacing and tune FPS cap after reproducible gameplay tests.
 
-A successful launcher APK build validates the Android shell, file checks, and preferences only. It does not indicate that PES 2017 itself is running.
+The current code provides a real runtime launch route, but does not claim that the game has booted. APK/CI success and runtime-script syntax checks are not proof of playability.
