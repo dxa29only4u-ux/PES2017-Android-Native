@@ -8,8 +8,6 @@ import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.graphics.Color;
@@ -522,19 +520,15 @@ public final class MainActivity extends Activity {
         String fps = selectedValue("fps_limit",
                 new String[]{"30", "45", "60", "90"}, 1);
         runtimeStatus.setText("Menyiapkan Termux:X11 dan mengirim perintah Hangover ke Termux...");
+        sendTermuxScriptFromAssets(TERMUX_ASSET_LAUNCH,
+                new String[]{"-s", "--", gameRoot, lastScan.exePath, fps},
+                "Run PES 2017",
+                "Run PES 2017 through Hangover-Wine (i386 FEX) and DXVK D3D9.");
         try {
             startActivity(x11Intent);
         } catch (RuntimeException exception) {
             showError("Tidak dapat membuka Termux:X11: " + exception.getMessage());
-            return;
         }
-
-        new Handler(Looper.getMainLooper()).postDelayed(() ->
-                sendTermuxScriptFromAssets(TERMUX_ASSET_LAUNCH,
-                        new String[]{"-s", "--", gameRoot, lastScan.exePath, fps},
-                        "Run PES 2017",
-                        "Run PES 2017 through Hangover-Wine (i386 FEX) and DXVK D3D9."),
-                1400);
     }
 
     private boolean ensureTermuxInstalled() {
@@ -543,7 +537,7 @@ public final class MainActivity extends Activity {
                 .setTitle("Termux belum terpasang")
                 .setMessage("Pasang Termux dari sumber resmi (GitHub atau F-Droid), buka sekali, lalu ulangi. RUN_COMMAND membutuhkan Termux versi 0.109 atau lebih baru karena launcher mengirim skrip melalui stdin.")
                 .setNegativeButton("BATAL", null)
-                .setPositiveButton("BUKA HALAMAN TER​​MUX", (dialog, which) ->
+                .setPositiveButton("BUKA HALAMAN TERMUX", (dialog, which) ->
                         openExternalUrl(TERMUX_RELEASES))
                 .show();
         return false;
@@ -617,7 +611,7 @@ public final class MainActivity extends Activity {
 
     private boolean isSafeRelativePath(String path) {
         if (path == null || path.isEmpty() || path.startsWith("/")
-                || path.indexOf('\\\\') >= 0) return false;
+                || path.indexOf('\\') >= 0) return false;
         for (String part : path.split("/")) {
             if (part.isEmpty() || ".".equals(part) || "..".equals(part)) return false;
         }
