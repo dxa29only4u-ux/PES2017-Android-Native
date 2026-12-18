@@ -11,6 +11,9 @@
         android:label="PES 2017 Launcher"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <receiver
+            android:name=".TermuxResultReceiver"
+            android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
