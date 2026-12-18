@@ -31,7 +31,7 @@ allow-external-apps=true
 6. If Android blocks the foreground Termux session, allow Termux's **Display over other apps** permission. This is optional on some Android versions/devices.
 7. Put the game folder under internal shared storage (primary volume), for example `/storage/emulated/0/Download/PES2017`. The launcher deliberately rejects cloud-provider folders, external SD-card URIs, and paths it cannot safely translate into a Termux filesystem path.
 
-The Termux integration uses the documented `RunCommandService` API and passes the script over stdin. The API requires `com.termux.permission.RUN_COMMAND` plus `allow-external-apps=true`. Passing a script through stdin requires Termux 0.109 or newer:
+The Termux integration uses the documented `RunCommandService` API and passes the script over stdin. Runtime installation uses session action `0` so the user can see package output in Termux; game launch uses session action `2` so the Termux terminal activity does not cover Termux:X11. The API requires `com.termux.permission.RUN_COMMAND` plus `allow-external-apps=true`. Passing a script through stdin requires Termux 0.109 or newer:
 https://github.com/termux/termux-app/wiki/RUN_COMMAND-Intent
 
 ## Install runtime from the launcher
