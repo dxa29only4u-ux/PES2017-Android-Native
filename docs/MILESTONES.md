@@ -20,3 +20,13 @@
 - [ ] Benchmark frame pacing and tune FPS cap after reproducible gameplay tests.
 
 The current code provides a real runtime launch route, but does not claim that the game has booted. APK/CI success and runtime-script syntax checks are not proof of playability.
+
+## Standalone Android target
+
+- [x] Identify that v0.5.0 is Termux-dependent and cannot be made standalone by copying its FEX packages.
+- [x] Record FEX-Emu Android limitations and Winlator as an Android architecture reference.
+- [ ] Verify a working Android-native PE32/x86 execution backend; current Winlator reference documentation primarily describes x86_64 and does not yet prove PES 2017 compatibility.
+- [ ] Integrate runtime provisioning, Android display surface, audio, and input without Termux.
+- [ ] Prove D3D9/DXVK startup, then boot PES 2017 to the main menu on the target phone.
+
+See [STANDALONE-ANDROID-ROADMAP.md](STANDALONE-ANDROID-ROADMAP.md). The standalone target is not implemented yet; v0.5.0 remains the Termux prototype.
