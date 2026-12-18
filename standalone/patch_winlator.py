@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Apply the PES 2017 launcher shell to a pinned Winlator Android source checkout."""
 from pathlib import Path
+import shutil
 import sys
 
 ROOT = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path("winlator-app").resolve()
@@ -120,4 +121,5 @@ notice.write_text(
     "This project does not include PES 2017 executables, CPKs, cracks or proprietary game assets.\n",
     encoding="utf-8",
 )
+shutil.copyfile(ROOT / "LICENSE", ROOT / "app/src/main/assets/THIRD-PARTY-LICENSE-LGPL-2.1.txt")
 print(f"Applied PES 2017 launcher patch to {ROOT}")
