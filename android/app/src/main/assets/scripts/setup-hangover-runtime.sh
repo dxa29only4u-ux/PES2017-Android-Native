@@ -88,7 +88,7 @@ say "Memeriksa Vulkan..."
 command -v vulkaninfo >/dev/null 2>&1 || fail "vulkaninfo tidak tersedia setelah instalasi. Runtime tidak dinyatakan siap."
 vulkaninfo --summary > "$TMP/vulkan-summary.txt" 2>&1 || fail "vulkaninfo gagal memuat driver Vulkan. Periksa Turnip dan izin perangkat."
 sed -n '1,45p' "$TMP/vulkan-summary.txt"
-grep -Eq 'apiVersion[[:space:]]*=[[:space:]]*1\\.([3-9]|[1-9][0-9])' "$TMP/vulkan-summary.txt" || fail "Driver tidak melaporkan Vulkan 1.3+. DXVK 3.1.1 tidak dapat digunakan dengan aman."
+grep -Eq 'apiVersion[[:space:]]*=[[:space:]]*1\.([3-9]|[1-9][0-9])' "$TMP/vulkan-summary.txt" || fail "Driver tidak melaporkan Vulkan 1.3+. DXVK 3.1.1 tidak dapat digunakan dengan aman."
 
 say "Pemeriksaan prasyarat runtime selesai."
 printf 'Hangover: %s\n' "$WINE"
