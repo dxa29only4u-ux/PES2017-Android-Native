@@ -24,6 +24,7 @@ pkg update -y
 say "Memasang Hangover-Wine, backend FEX x86-32, Termux:X11, dan Vulkan Turnip..."
 pkg install -y \
     hangover-wine \
+    hangover \
     hangover-libwow64fex \
     termux-x11-nightly \
     mesa-vulkan-icd-freedreno \
