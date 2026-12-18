@@ -22,7 +22,7 @@ Experimental Android ARM64 launcher with a Termux-based Windows x86 compatibilit
 
 The Android APK does not bundle Wine, FEX, DXVK, or the game. It installs the runtime in the user's Termux environment and uses Termux:X11 as the display server. Termux and the separate Termux:X11 Android APK are required.
 
-See [Termux runtime setup and limitations](docs/TERMUX-RUNTIME.md) before use.
+See [Termux runtime setup and limitations](docs/TERMUX-RUNTIME.md) before using v0.5.0. The requested no-Termux target is tracked separately in [Standalone Android runtime roadmap](docs/STANDALONE-ANDROID-ROADMAP.md). v0.5.0 is not standalone.
 
 ## Settings that are active
 - **FPS limit:** passed to DXVK as `d3d9.maxFrameRate` when the launch script starts.
