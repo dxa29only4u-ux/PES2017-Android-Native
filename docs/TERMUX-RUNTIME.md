@@ -14,7 +14,7 @@ Hangover documents `HODLL=libwow64fex.dll` for i386 emulation and the DXVK DLL p
 - https://github.com/AndreRH/hangover
 - https://github.com/doitsujin/dxvk
 
-The installer downloads pinned DXVK 3.1.1 assets, verifies SHA-256 and the PE machine type of each DLL before extracting either DLL, and stops unless `vulkaninfo` reports Vulkan 1.3 or newer. The launcher receives the Termux command's exit code and stores its last result. It does not download or bundle any PES executable, CPK archive, Steam DLL, crack, or third-party game file.
+The installer downloads pinned DXVK 3.1.1 assets, verifies SHA-256 and the PE machine type of each DLL before extracting either DLL, and stops unless `vulkaninfo` reports Vulkan 1.3 or newer. It records hashes for the installed DLLs, which the launch script checks again. The launcher receives the Termux command's exit code and stores its last result. It does not download or bundle any PES executable, CPK archive, Steam DLL, crack, or third-party game file.
 
 ## Prerequisites
 
@@ -52,7 +52,7 @@ https://github.com/termux/termux-x11#setup-instructions
 3. Select the desired FPS cap and tap **JALANKAN PES 2017**.
 4. The launch script verifies the game path, core CPK signatures, installed runtime files, and a Vulkan 1.3 version string before starting Hangover-Wine with FEX and DXVK D3D9.
 
-DXVK's `d3d9.maxFrameRate` value is the only setting currently wired into the runtime. A positive integer caps the frame rate. The graphics profile, render resolution, and render scale remain saved preferences and are not yet translated into in-game settings:
+The launch script writes `d3d9.maxFrameRate` to a private config under `~/.local/share/pes2017-runtime/dxvk-3.1.1/dxvk.conf` and passes it with `DXVK_CONFIG_FILE`; it does not create or overwrite `dxvk.conf` in the game folder. A positive integer caps the frame rate. The graphics profile, render resolution, and render scale remain saved preferences and are not yet translated into in-game settings:
 https://github.com/doitsujin/dxvk/blob/master/dxvk.conf
 
 ## Known unverified areas
